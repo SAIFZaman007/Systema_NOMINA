@@ -25,11 +25,13 @@ linter) only supports `<6.1` today. Move to 7.x once `typescript-eslint` adds su
 
 ## Run locally
 
-Requirements: Node ≥ 22.22 (26 recommended), [uv](https://docs.astral.sh/uv/), PostgreSQL.
+Requirements: Node ≥ 22.22 (26 recommended), [uv](https://docs.astral.sh/uv/) **0.13 or newer** (older uv cannot download Python 3.15; run `uv self update`), PostgreSQL.
 
 ```bash
 # 1. Database
-createdb systema_nomina            # or use: docker compose up -d db
+createdb systema_nomina
+# or with Docker:
+# docker run --name sn-db -e POSTGRES_USER=nomina -e POSTGRES_PASSWORD=nomina -e POSTGRES_DB=systema_nomina -p 5432:5432 -d postgres:19-alpine
 
 # 2. Backend  (http://localhost:8000, API docs at /api/docs in development)
 cd backend
@@ -56,14 +58,17 @@ cd frontend && npm run lint && npm run build
 
 ## Deploy on Coolify
 
-1. Push this repository to GitHub/GitLab and create a **Docker Compose** resource in Coolify pointing at it
-   (compose file: `docker-compose.yml`).
-2. In **Environment Variables**, set the values from `.env.example`. Required: `POSTGRES_PASSWORD`,
-   `SECRET_KEY` (≥ 32 random characters). Recommended: `FIRST_ADMIN_EMAIL`, `FIRST_ADMIN_PASSWORD`,
-   `CLOUDINARY_URL`. Use a URL-safe `POSTGRES_PASSWORD` (letters, digits, `-`, `_`) because it is placed in a connection URL.
-3. Assign your domain to the **frontend** service (port 80). Coolify terminates HTTPS. The backend and database are
-   not exposed; nginx proxies `/api` to the backend on the internal network.
-4. Deploy. The backend runs `alembic upgrade head` before starting, so migrations apply automatically.
+Deploy the whole stack as **one Docker Compose resource** (not separate Nixpacks apps).
+
+1. New Resource → Public/Private Repository → URL `https://github.com/<owner>/Systema_NOMINA` (repo root, no `/tree/...`),
+   branch `main`, **Build Pack: Docker Compose**, Base Directory `/`, Docker Compose Location `/docker-compose.yml`.
+2. In **Environment Variables**, set the values from `.env.example`. Required: `POSTGRES_PASSWORD` (letters, digits,
+   `-`, `_` only, it goes into a URL) and `SECRET_KEY` (≥ 32 random characters). Recommended: `FIRST_ADMIN_EMAIL`,
+   `FIRST_ADMIN_PASSWORD`, `CLOUDINARY_URL`. The frontend needs **no** variables.
+3. Set the **Domain** of the `frontend` service only (e.g. `https://nomina.example.com`). Coolify issues the HTTPS
+   certificate. Keep `COOKIE_SECURE=true` with HTTPS; set it to `false` only while testing on a plain `http://` domain,
+   otherwise users are logged out on page reload.
+4. Deploy. Compose starts Postgres, then the backend (which runs `alembic upgrade head`), then nginx.
 
 ## Architecture notes
 
