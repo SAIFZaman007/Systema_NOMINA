@@ -1,0 +1,72 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter';
+
+/* Design tokens sampled from the Figma frames. */
+@theme {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+
+  --color-ink: #1e1e1e; /* body text, checkboxes, radios */
+  --color-ink-soft: #222222;
+  --color-muted: #9e9e9e; /* disabled rows */
+  --color-line: #d9d9d9; /* input borders */
+  --color-pager: #2c2c2c; /* active pagination page */
+
+  --color-brand-navy: #001048; /* logo navy */
+  --color-brand-violet: #6a11f0; /* logo violet */
+  --color-accent: #803dec; /* selection outline */
+  --color-icon: #21026a; /* toolbar icons */
+  --color-gold: #c8b06a; /* sidebar secondary group */
+
+  --color-side-top: #d2ccf1;
+  --color-side-mid: #7f75a8;
+  --color-side-bottom: #211355;
+  --color-side-text: #363156;
+  --color-side-sub: #8a81b2;
+
+  --color-bar-top: #cacaca;
+  --color-bar-mid: #a2a2a2;
+  --color-bar-bottom: #7f7f7f;
+  --color-panel: #bcb5e0; /* lavender panels (Configuración / Usuarios) */
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    @apply bg-white font-sans text-ink;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-accent;
+  }
+}
+
+@utility bg-sidebar {
+  background-image: linear-gradient(
+    180deg,
+    var(--color-side-top) 0%,
+    var(--color-side-mid) 45%,
+    var(--color-side-bottom) 88%
+  );
+}
+
+@utility bg-toolbar {
+  background-image: linear-gradient(
+    180deg,
+    var(--color-bar-top) 0%,
+    var(--color-bar-mid) 55%,
+    var(--color-bar-bottom) 100%
+  );
+}
+
+@utility field {
+  @apply h-9 w-full rounded-md border border-line bg-white px-2 text-center text-sm text-ink-soft
+    transition-colors placeholder:text-muted hover:border-[#bdbdbd] focus:border-accent focus:outline-none
+    disabled:cursor-not-allowed disabled:text-muted read-only:cursor-default;
+}
+
+@keyframes slide-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
