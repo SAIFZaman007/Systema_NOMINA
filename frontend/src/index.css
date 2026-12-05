@@ -27,6 +27,16 @@
   --color-bar-mid: #a2a2a2;
   --color-bar-bottom: #7f7f7f;
   --color-panel: #bcb5e0; /* lavender panels (Configuración / Usuarios) */
+
+  /* Milestone 2 modules */
+  --color-plum: #63519f; /* table headers, checkboxes, edit arrows (Rol, Usuarios, Configuración) */
+  --color-panel-row: #fdf7fe; /* rows inside lavender panels */
+  --color-tabs: #f2edf6; /* Configuración tab bar */
+  --color-tab-active: #e6def6;
+  --color-cell-line: #e0e0e0; /* payroll grid lines */
+  --color-status-approved: #2e7d32; /* darker than the Figma green so white text passes WCAG AA */
+  --color-status-rejected: #c62828;
+  --color-status-pending: #66666b;
 }
 
 @layer base {
@@ -68,5 +78,30 @@
 @keyframes slide-in {
   from {
     transform: translateX(-100%);
+  }
+}
+
+/* Payslip print view (Rol › Generar PDFs): only the print area is printed / saved as PDF. */
+@media print {
+  @page {
+    margin: 12mm;
+  }
+  body * {
+    visibility: hidden;
+  }
+  .print-area,
+  .print-area * {
+    visibility: visible;
+  }
+  .print-area {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+  }
+  .print-break {
+    break-after: page;
+  }
+  dialog::backdrop {
+    background: none;
   }
 }

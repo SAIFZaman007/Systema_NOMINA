@@ -2,9 +2,7 @@ import { CircleCheck, Download, Funnel, Plus, Share, Tag } from 'lucide-react'
 import { useRef, type ComponentType, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { Popover } from '../../components/Popover'
 import { Spinner } from '../../components/Spinner'
-import { TagPicker } from './TagsPopover'
 
 interface ToolbarProps {
   canManage: boolean
@@ -15,7 +13,7 @@ interface ToolbarProps {
   onUpload: (file: File) => void
   onDownload: () => void
   onApprove: () => void
-  onTags: (ids: string[]) => void
+  onFilterTags: () => void
   onAdd: () => void
 }
 
@@ -79,24 +77,10 @@ export function ShiftToolbar(props: ToolbarProps) {
         <Action icon={CircleCheck} label={t('shifts.toolbar.approve')} busy={props.busy.approve} onClick={props.onApprove} />
       )}
 
-      <Popover
-        align="left"
-        label={t('shifts.tags.filterTitle')}
-        trigger={({ id, open, toggle }) => (
-          <button type="button" className={item} onClick={toggle} aria-expanded={open} aria-controls={id}>
-            <Tag className="size-5 text-icon lg:size-6" />
-            {t('shifts.toolbar.filterTags')}
-            <Badge count={props.tagIds.length} />
-          </button>
-        )}
-      >
-        {() => (
-          <>
-            <p className="mb-2 font-medium text-brand-navy">{t('shifts.tags.filterTitle')}</p>
-            <TagPicker selected={props.tagIds} onChange={props.onTags} canCreate={false} />
-          </>
-        )}
-      </Popover>
+      {/* Tag filtering lives in the main filter dialog (client request); this button opens it at the tags. */}
+      <Action icon={Tag} label={t('shifts.toolbar.filterTags')} onClick={props.onFilterTags}>
+        <Badge count={props.tagIds.length} />
+      </Action>
 
       {props.canManage && <Action icon={Plus} label={t('shifts.toolbar.add')} onClick={props.onAdd} />}
     </div>

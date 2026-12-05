@@ -21,6 +21,8 @@ CSV_COLUMNS = [
     "has_transport",
     "tags",
 ]
+# Export adds the approval state; import ignores it (approval is never granted through a file).
+EXPORT_COLUMNS = [*CSV_COLUMNS, "is_approved"]
 MAX_IMPORT_ROWS = 5000
 
 
@@ -141,7 +143,7 @@ def _fmt(value: time | None) -> str:
 def export_csv(shifts: list[Shift]) -> str:
     buffer = io.StringIO()
     writer = csv.writer(buffer)
-    writer.writerow(CSV_COLUMNS)
+    writer.writerow(EXPORT_COLUMNS)
     for s in shifts:
         writer.writerow(
             [
@@ -153,6 +155,7 @@ def export_csv(shifts: list[Shift]) -> str:
                 s.break_minutes,
                 "si" if s.has_transport else "no",
                 _sanitize_cell("|".join(t.name for t in s.tags)),
+                "si" if s.is_approved else "no",
             ]
         )
     return "﻿" + buffer.getvalue()  # BOM so Excel detects UTF-8

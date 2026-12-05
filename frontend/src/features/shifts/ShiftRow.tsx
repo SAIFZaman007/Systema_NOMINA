@@ -1,4 +1,4 @@
-import { BadgeCheck, EllipsisVertical, Pencil, Power, Trash2 } from 'lucide-react'
+import { BadgeCheck, CircleAlert, EllipsisVertical, Pencil, Power, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { Popover } from '../../components/Popover'
@@ -219,7 +219,13 @@ function Cell({ label, children, className = '' }: { label: string; children: Re
 function StatusBadge({ shift }: { shift: Shift }) {
   const { t } = useTranslation()
   if (!shift.is_active) return <span className="text-[11px] font-medium text-muted md:sr-only">{t('shifts.inactive')}</span>
-  if (!shift.is_approved) return <span className="sr-only">{t('shifts.pending')}</span>
+  if (!shift.is_approved)
+    return (
+      <span title={t('shifts.pending')} className="inline-flex items-center text-ink/75">
+        <CircleAlert aria-hidden className="size-4" />
+        <span className="sr-only">{t('shifts.pending')}</span>
+      </span>
+    )
   return (
     <span title={t('shifts.approved')} className="inline-flex items-center text-accent">
       <BadgeCheck aria-hidden className="size-4" />

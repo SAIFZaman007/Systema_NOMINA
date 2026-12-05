@@ -1,6 +1,24 @@
+import changes from './es/changes'
+import payroll from './es/payroll'
+import settings from './es/settings'
+import users from './es/users'
+import schedules from './es/schedules'
+
 const es = {
   app: { name: 'Systema Nomina', skip: 'Saltar al contenido' },
   common: {
+    demoData: 'Datos de demostración',
+    fileTooLarge: 'El archivo supera el tamaño máximo de 2 MB.',
+    edit: 'Editar',
+    delete: 'Eliminar',
+    search: 'Buscar',
+    actions: 'Acciones',
+    saved: 'Cambios guardados.',
+    unsaved: 'Tienes cambios sin guardar.',
+    discard: 'Descartar',
+    selected_one: '{{count}} seleccionado',
+    selected_other: '{{count}} seleccionados',
+    required: 'Este campo es obligatorio.',
     cancel: 'Cancelar',
     save: 'Guardar',
     close: 'Cerrar',
@@ -160,6 +178,11 @@ const es = {
       summary: '{{from}}–{{to}} de {{total}}',
     },
   },
+  schedules,
+  changes,
+  payroll,
+  settings,
+  users,
 }
 
 export default es

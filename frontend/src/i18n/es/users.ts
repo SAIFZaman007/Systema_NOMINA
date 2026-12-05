@@ -1,0 +1,33 @@
+const users = {
+  toolbar: { label: 'Acciones de usuarios', add: 'Agregar Usuario', delete: 'Eliminar Usuario', download: 'Descargar Lista' },
+  search: 'Buscar Usuario',
+  filters: { role: 'Rol Usuario' },
+  roles: { admin: 'Admin', th: 'TH', operativo: 'Operativo' },
+  columns: { select: 'Seleccionar', firstName: 'Nombre', lastName: 'Apellido', cedula: 'Cédula', role: 'Tipo', hireDate: 'Fecha Ingreso', edit: 'Edita' },
+  selectRow: 'Seleccionar a {{name}}',
+  editRow: 'Editar a {{name}}',
+  loadError: 'No se pudieron cargar los usuarios.',
+  empty: 'No hay usuarios que coincidan con la búsqueda.',
+  synced: 'Usuarios sincronizados.',
+  created: 'Usuario creado.',
+  updated: 'Usuario actualizado.',
+  deleted_one: '{{count}} usuario eliminado.',
+  deleted_other: '{{count}} usuarios eliminados.',
+  confirmDelete_one: 'Se eliminará {{count}} usuario. Esta acción no se puede deshacer.',
+  confirmDelete_other: 'Se eliminarán {{count}} usuarios. Esta acción no se puede deshacer.',
+  form: {
+    createTitle: 'Agregar usuario',
+    editTitle: 'Editar usuario',
+    personal: 'Datos personales',
+    work: 'Datos laborales',
+    email: 'Correo electrónico',
+    emailRequired: 'Los usuarios Admin y TH necesitan un correo para ingresar.',
+    roleHint: 'Admin y TH pueden ingresar al portal.',
+    cedulaInvalid: 'Ingresa una cédula ecuatoriana válida (10 dígitos).',
+    hireFuture: 'La fecha de ingreso no puede ser futura.',
+    salaryInvalid: 'Ingresa un salario válido.',
+    active: 'Usuario activo',
+  },
+}
+
+export default users

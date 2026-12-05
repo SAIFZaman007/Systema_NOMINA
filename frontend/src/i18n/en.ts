@@ -1,8 +1,25 @@
 import type es from './es'
+import changes from './en/changes'
+import payroll from './en/payroll'
+import settings from './en/settings'
+import users from './en/users'
+import schedules from './en/schedules'
 
 const en: typeof es = {
   app: { name: 'Systema Nomina', skip: 'Skip to content' },
   common: {
+    demoData: 'Demo data',
+    fileTooLarge: 'The file exceeds the 2 MB limit.',
+    edit: 'Edit',
+    delete: 'Delete',
+    search: 'Search',
+    actions: 'Actions',
+    saved: 'Changes saved.',
+    unsaved: 'You have unsaved changes.',
+    discard: 'Discard',
+    selected_one: '{{count}} selected',
+    selected_other: '{{count}} selected',
+    required: 'This field is required.',
     cancel: 'Cancel',
     save: 'Save',
     close: 'Close',
@@ -162,6 +179,11 @@ const en: typeof es = {
       summary: '{{from}}–{{to}} of {{total}}',
     },
   },
+  schedules,
+  changes,
+  payroll,
+  settings,
+  users,
 }
 
 export default en

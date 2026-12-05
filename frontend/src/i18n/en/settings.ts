@@ -1,0 +1,63 @@
+import type settingsEs from '../es/settings'
+
+const settings: typeof settingsEs = {
+  readOnly: 'Read only',
+  loadError: 'Settings could not be loaded.',
+  rangeError: 'Enter a value between {{min}} and {{max}}.',
+  tabs: { permissions: 'User Permissions', payroll: 'Payroll', centers: 'Cost Centers', hours: 'Hour Rules' },
+  permissions: {
+    search: 'User name',
+    pick: 'Search for a user to view and edit their permissions.',
+    user: 'User: {{name}}',
+    permission: 'Permission',
+    na: 'Not applicable',
+    note: 'Permissions will be enforced by the server once the API is integrated (Milestone 3).',
+    actions: { view: 'View', create: 'Create', edit: 'Edit', approve: 'Approve' },
+    modules: {
+      schedules: 'Assign Schedules',
+      shifts: 'Shifts',
+      payroll: 'Payroll',
+      changes: 'Schedule Changes',
+      users: 'Users',
+      bonuses: 'Bonuses',
+      reports: 'Reports',
+      contracts: 'Contracts',
+      vacations: 'Vacations',
+      settlements: 'Settlements',
+    },
+  },
+  payroll: {
+    frequency: 'Pay frequency',
+    monthly: 'Monthly',
+    biweekly: 'Biweekly',
+    pay_day: 'Pay day',
+    monthly_hours: 'Monthly base hours',
+    monthlyHoursHint: 'Hourly rate = salary ÷ base hours.',
+    iess_personal_rate: 'Employee IESS contribution (%)',
+    overtime_50_factor: 'Overtime 50 % factor',
+    overtime_100_factor: 'Overtime 100 % factor',
+  },
+  centers: {
+    add: 'Add cost center',
+    edit: 'Edit cost center',
+    delete: 'Delete cost center',
+    deleted: 'Cost center deleted.',
+    confirmDelete: 'Delete the cost center “{{name}}”?',
+    empty: 'No cost centers yet.',
+    code: 'Code',
+    name: 'Name',
+    iess: 'IESS cost center',
+    codeInvalid: 'Use letters, numbers or hyphens (max. 20).',
+  },
+  hours: {
+    max_daily_hours: 'Maximum daily hours',
+    max_weekly_hours: 'Maximum weekly hours',
+    min_rest_hours: 'Minimum rest between workdays (hours)',
+    restHint: 'Used for warnings in Assign Schedules.',
+    night_start: 'Night shift start',
+    nightHint: 'HH:MM format',
+    night_end: 'Night shift end',
+  },
+}
+
+export default settings

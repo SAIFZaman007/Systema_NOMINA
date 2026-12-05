@@ -24,7 +24,7 @@ export function TagPicker({ selected, onChange, canCreate }: TagPickerProps) {
 
   const create = async () => {
     const value = name.trim()
-    if (!value) return
+    if (!value || createTag.isPending) return
     try {
       const tag = await createTag.mutateAsync(value)
       onChange([...selected, tag.id])
@@ -58,30 +58,32 @@ export function TagPicker({ selected, onChange, canCreate }: TagPickerProps) {
         </ul>
       )}
       {canCreate && (
-        <form
-          className="flex gap-1.5 border-t border-black/5 pt-2"
-          onSubmit={(e) => {
-            e.preventDefault()
-            void create()
-          }}
-        >
+        // Not a <form>: this picker is also rendered inside the "Agregar turno" form, and a nested form
+        // made the "+" button submit (and close) the shift dialog instead of creating the tag.
+        <div role="group" aria-label={t('shifts.tags.add')} className="flex gap-1.5 border-t border-black/5 pt-2">
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter') return
+              e.preventDefault()
+              void create()
+            }}
             maxLength={50}
             placeholder={t('shifts.tags.newPlaceholder')}
             aria-label={t('shifts.tags.newPlaceholder')}
             className="field h-8 text-left"
           />
           <button
-            type="submit"
+            type="button"
+            onClick={() => void create()}
             disabled={!name.trim() || createTag.isPending}
             aria-label={t('shifts.tags.add')}
             className="grid size-8 shrink-0 place-items-center rounded-md bg-icon text-white disabled:opacity-50"
           >
             <Plus className="size-4" />
           </button>
-        </form>
+        </div>
       )}
     </div>
   )

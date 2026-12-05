@@ -9,9 +9,6 @@ Systema_NOMINA/
 └── docker-compose.yml   Production stack (Coolify)
 ```
 
-**Milestone 1** delivers the project setup, the **Login** page and the **Turnos** (shifts) module.
-The other sidebar modules are routed to a placeholder until Milestone 2.
-
 ## Tech stack (latest stable versions, checked on npm / PyPI / Docker Hub on 2026-11-29)
 
 | Layer | Versions |
@@ -76,7 +73,7 @@ Deploy the whole stack as **one Docker Compose resource** (not separate Nixpacks
   cookie scoped to `/api/v1/auth`. Logout increments `token_version`, revoking every token of that user.
   Passwords use Argon2id. Login is rate limited (5/minute per IP) and runs in constant time for unknown e-mails.
 - **Roles**: `admin` and `th` (Talento Humano) can create, edit, import and approve shifts. `operativo` is read-only.
-  The per-module permission matrix from the Configuración design is planned for Milestone 2.
+  The per-module permission matrix (Configuración → Permisos) is built in the front end in Milestone 2 and enforced by the API in Milestone 3.
 - **Same origin**: the SPA and API share one domain, so no CORS is needed in production and strict CSP / security
   headers are set in `frontend/nginx.conf`.
 - **Turnos**: inline editing saves on blur/Enter; any change to times or break hours resets the approval.
@@ -100,3 +97,53 @@ Deploy the whole stack as **one Docker Compose resource** (not separate Nixpacks
 
 CSV columns: `name,entry_time,exit_time,entry_time_2,exit_time_2,break_minutes,has_transport,tags`
 (times `HH:MM`, `has_transport` = `si`/`no`, tags separated by `|`). Rows are matched by shift name.
+
+## Milestone 2: front-end modules
+
+| Route | Module | What it does |
+| --- | --- | --- |
+| `/asignar-horarios` | Asignar Horarios | Weekly grid per local: assign shifts per day, fixed schedules, copy from a worker or the previous week, CSV template/import, publish and approve. Highlights daily/weekly hour limits and missing rest days. |
+| `/novedades` | Novedades | Differences between schedule and biometric marks: approve/reject (single or bulk), adjust hours with a reason and attachment (PDF/image, ≤ 5 MB), CSV template/import, close the period. |
+| `/rol` | Rol | Monthly payroll per local: salary, overtime 50 %/100 %, IESS 9.45 %, bonuses and deductions, totals; approve (locks the month), send payslips, mark payments/entries, payslip print (PDF) and CSV exports (plantilla, asientos, pagos, planilla IESS). |
+| `/configuracion` | Configuración | Tabs: Permisos (per-user module × action matrix), Roles de Pago, Centros de Costo (CRUD), Reglas de Horas. Editable by admins only. |
+| `/usuarios` | Usuarios | Search, filter by role, create/edit/delete users (Ecuadorian cédula check digit, unique e-mail), sync, CSV download. |
+
+### Mock API layer
+
+- Each module has a typed `*Service` interface in `frontend/src/features/<module>/service.ts`, a mock implementation of it,
+  and TanStack Query hooks in `api.ts`. Pages only use the hooks.
+- Mock data lives in `sessionStorage` (`sn-mock-v1:*` keys, see `src/lib/mock.ts`), so edits survive a page reload and
+  are cleared when the tab closes. Pages that use mock data show a **Datos de demostración** badge.
+- Mocks add a small network delay and return the same errors the API will (404, 409 conflict, 422 validation), so loading,
+  error and empty states are already handled.
+- **Milestone 3** replaces each mock object with calls to `request()` from `src/lib/api.ts`. The pages, hooks and types do not change.
+- Asignar Horarios already reads the active shifts from the real `/api/v1/shifts` endpoint.
+
+### Business rules used (configurable defaults)
+
+Ecuador rules, editable in Configuración → Roles de Pago / Reglas de Horas: 8 h/day, 40 h/week, 12 h minimum rest,
+overtime ×1.5 on weekdays and ×2 on Saturday/Sunday, hourly rate = monthly salary / 240, IESS personal contribution 9.45 %.
+The night window (19:00–06:00) is stored as a rule; the night surcharge and public holidays are not calculated yet.
+These are assumptions and must be confirmed by the client's accountant before Milestone 3.
+
+### Endpoints planned for Milestone 3
+
+| Service | Methods |
+| --- | --- |
+| Catálogos | `locations`, `costCenters`, `people`, `workers(locationId)` |
+| Asignar Horarios | `week`, `setCells`, `addRows`, `removeRows`, `replaceRow`, `saveFixed`, `applyFixed`, `copyFromEmployee`, `copyPreviousWeek`, `clear`, `publish`, `approve` |
+| Novedades | `list`, `all`, `setStatus`, `adjust`, `attach`, `period`, `closePeriod`, `import` |
+| Rol | `get`, `sync`, `saveAdjustments`, `approve`, `send`, `markPayments`, `markEntries` |
+| Configuración | `permissions`, `savePermissions`, `payroll`, `savePayroll`, `hourRules`, `saveHourRules`, cost-center CRUD |
+| Usuarios | `list`, `all`, `create`, `update`, `remove`, `sync` |
+
+The exact signatures are the `*Service` interfaces; they are the contract for the API.
+
+### Open questions for the client
+
+- Novedades: the meaning of the purple, yellow and blue row colours in the design, and the final list of change types.
+- Rol: the exact payroll columns and formulas the accountant uses (the design shows them only partly).
+- Configuración: the tabs other than Permisos have no design yet; the current screens are a proposal.
+- Liquidaciones appears in the permission matrix but has no module or design.
+- Asignar Horarios: the meaning of the small mark in the corner of some cells.
+

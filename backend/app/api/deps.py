@@ -29,7 +29,7 @@ async def get_current_user(
     try:
         payload = decode_token(credentials.credentials, "access")
         user = await session.get(User, uuid.UUID(payload["sub"]))
-    except jwt.PyJWTError, ValueError:
+    except (jwt.PyJWTError, ValueError):
         raise _UNAUTHORIZED from None
     if user is None or not user.is_active or user.token_version != payload["ver"]:
         raise _UNAUTHORIZED

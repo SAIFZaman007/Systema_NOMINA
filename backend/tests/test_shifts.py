@@ -76,4 +76,17 @@ async def test_csv_round_trip(client):
 
     exported = await client.get("/api/v1/shifts/export", headers=headers)
     assert exported.status_code == 200
-    assert "Turno A,08:00,12:00,,,30,si,Centro|Dia" in exported.text
+    assert exported.text.lstrip("\ufeff").startswith(
+        "name,entry_time,exit_time,entry_time_2,exit_time_2,break_minutes,has_transport,tags,is_approved"
+    )
+    assert "Turno A,08:00,12:00,,,30,si,Centro|Dia,no" in exported.text
+
+    # Re-importing an exported file must not approve anything.
+    approved = await client.post(
+        "/api/v1/shifts/import",
+        files={"file": ("e.csv", exported.text.replace(",no", ",si"), "text/csv")},
+        headers=headers,
+    )
+    assert approved.json()["updated"] == 1
+    page = (await client.get("/api/v1/shifts?is_approved=true", headers=headers)).json()
+    assert page["total"] == 0

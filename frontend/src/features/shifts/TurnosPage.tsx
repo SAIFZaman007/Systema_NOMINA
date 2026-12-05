@@ -60,7 +60,7 @@ export function TurnosPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [editing, setEditing] = useState<Shift | null | undefined>(undefined) // undefined = closed, null = new
   const [deleting, setDeleting] = useState<Shift | null>(null)
-  const [filtersOpen, setFiltersOpen] = useState(false)
+  const [filtersOpen, setFiltersOpen] = useState<false | 'all' | 'tags'>(false)
   const [downloading, setDownloading] = useState(false)
 
   const items = useMemo(() => data?.items ?? [], [data])
@@ -149,11 +149,11 @@ export function TurnosPage() {
         activeFilters={activeFilterCount}
         tagIds={filters.tag_ids ?? []}
         busy={{ upload: importShifts.isPending, download: downloading, approve: approve.isPending }}
-        onFilter={() => setFiltersOpen(true)}
+        onFilter={() => setFiltersOpen('all')}
         onUpload={handleUpload}
         onDownload={() => void handleDownload()}
         onApprove={handleApprove}
-        onTags={(tag_ids) => update({ ...filters, tag_ids })}
+        onFilterTags={() => setFiltersOpen('tags')}
         onAdd={() => setEditing(null)}
       />
 
@@ -233,7 +233,7 @@ export function TurnosPage() {
         </footer>
       )}
 
-      <FiltersDialog open={filtersOpen} value={filters} onApply={(v) => update(v)} onClose={() => setFiltersOpen(false)} />
+      <FiltersDialog open={!!filtersOpen} focusTags={filtersOpen === 'tags'} value={filters} onApply={(v) => update(v)} onClose={() => setFiltersOpen(false)} />
       <ShiftFormDialog open={editing !== undefined} shift={editing ?? null} onClose={() => setEditing(undefined)} />
       <Dialog
         open={!!deleting}
