@@ -1,4 +1,4 @@
-import { ArrowDown, ClipboardList, CreditCard, Download, FileText, Mail, RefreshCw, Archive, Upload } from 'lucide-react'
+import { ArrowDown, ClipboardList, CreditCard, Download, FileText, Lock, Mail, Pencil, RefreshCw, Archive, Upload } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
@@ -16,38 +16,70 @@ import { csvAmount, formatMoney, formatNumber } from '../../lib/format'
 import { normalize } from '../../lib/mock'
 import { useAuth } from '../auth/AuthContext'
 import { useLocations } from '../catalog/api'
-import { payrollService, saveAdjustments, usePayroll, usePayrollAction } from './api'
+import { payrollService, saveAdjustments, usePayroll, usePayrollAction, useUpdateEntry } from './api'
+import { withEdit } from './calc'
+import { EditableAmountCell } from './EditableAmountCell'
 import { PayslipsDialog } from './PayslipsDialog'
-import type { PayrollAdjustment, PayrollRef, PayrollRow } from './types'
+import { parseTemplate, TEMPLATE_HEADER, templateRows } from './template'
+import { DEDUCTION_INPUTS, isEditableInput, type EditableInput, type PayrollAdjustment, type PayrollRef, type PayrollRow, type TotalKey, TOTAL_KEYS } from './types'
 
 const PAGE_SIZE = 10
 
-type Column = { key: keyof PayrollRow; kind: 'text' | 'date' | 'money' | 'number' }
-/** The first nine columns are the ones drawn in the Figma frame; the rest follow its horizontal scroll. */
-const COLUMNS: Column[] = [
-  { key: 'full_name', kind: 'text' },
-  { key: 'cedula', kind: 'text' },
-  { key: 'hire_date', kind: 'date' },
-  { key: 'cost_center', kind: 'text' },
-  { key: 'iess_cost_center', kind: 'text' },
-  { key: 'department', kind: 'text' },
-  { key: 'salary', kind: 'money' },
-  { key: 'days_worked', kind: 'number' },
-  { key: 'total_hours', kind: 'number' },
-  { key: 'overtime_50_hours', kind: 'number' },
-  { key: 'overtime_100_hours', kind: 'number' },
-  { key: 'earned_salary', kind: 'money' },
-  { key: 'overtime_50_amount', kind: 'money' },
-  { key: 'overtime_100_amount', kind: 'money' },
-  { key: 'other_income', kind: 'money' },
-  { key: 'gross_income', kind: 'money' },
-  { key: 'iess_personal', kind: 'money' },
-  { key: 'other_deductions', kind: 'money' },
-  { key: 'net_pay', kind: 'money' },
+type Kind = 'text' | 'date' | 'money' | 'number' | 'percent' | 'bool'
+type Column = { key: keyof PayrollRow; kind: Kind }
+type Group = { id: 'employee' | 'hours' | 'income' | 'deductions' | 'net'; columns: Column[] }
+const money = (key: keyof PayrollRow): Column => ({ key, kind: 'money' })
+/**
+ * Columns in the order of the client's template (ROL DE PAGOS X SITIOS). The first nine are the ones
+ * drawn in the Figma frame; the rest follow its horizontal scroll, grouped like the template.
+ */
+const GROUPS: Group[] = [
+  {
+    id: 'employee',
+    columns: [
+      { key: 'full_name', kind: 'text' },
+      { key: 'cedula', kind: 'text' },
+      { key: 'hire_date', kind: 'date' },
+      { key: 'cost_center', kind: 'text' },
+      { key: 'iess_cost_center', kind: 'text' },
+      { key: 'department', kind: 'text' },
+      money('salary'),
+      { key: 'days_worked', kind: 'number' },
+      { key: 'total_hours', kind: 'number' },
+    ],
+  },
+  {
+    id: 'hours',
+    columns: [
+      { key: 'overtime_50_hours', kind: 'number' },
+      { key: 'overtime_100_hours', kind: 'number' },
+      { key: 'night_hours', kind: 'number' },
+      { key: 'late_minutes', kind: 'number' },
+    ],
+  },
+  {
+    id: 'income',
+    columns: [
+      ...(['earned_salary', 'overtime_50_amount', 'overtime_100_amount', 'commissions', 'food_bonus', 'efficiency_bonus', 'other_income', 'iess_taxable_income'] as const).map(money),
+      { key: 'pays_reserve_fund', kind: 'bool' },
+      money('reserve_fund'),
+      money('total_income'),
+    ],
+  },
+  {
+    id: 'deductions',
+    columns: [{ key: 'iess_personal_rate', kind: 'percent' }, money('iess_personal'), ...DEDUCTION_INPUTS.map(money), money('total_deductions')],
+  },
+  { id: 'net', columns: [money('net_pay')] },
 ]
-const TOTAL_KEYS = new Set<keyof PayrollRow>(['earned_salary', 'overtime_50_amount', 'overtime_100_amount', 'other_income', 'gross_income', 'iess_personal', 'other_deductions', 'net_pay'])
+const COLUMNS = GROUPS.flatMap((g) => g.columns)
+const TOTALS = new Set<keyof PayrollRow>(TOTAL_KEYS)
+/** Subtotal columns, highlighted like the template's totals. */
+const STRONG = new Set<keyof PayrollRow>(['iess_taxable_income', 'total_income', 'total_deductions'])
 
 type Confirm = 'approve' | 'send' | null
+/** The value being typed in an editable cell, previewed with the recalculated totals before it is saved. */
+type Preview = { employeeId: string; key: EditableInput; value: number }
 
 export function PayrollPage() {
   const { t, i18n } = useTranslation()
@@ -81,9 +113,17 @@ export function PayrollPage() {
   const [confirm, setConfirm] = useState<Confirm>(null)
   const [sending, setSending] = useState(false)
   const [payslips, setPayslips] = useState(false)
+  const updateEntry = useUpdateEntry(ref)
+  const [preview, setPreview] = useState<Preview | null>(null)
+  const [announce, setAnnounce] = useState('')
 
-  const data = query.data
+  const saved = query.data
+  // While a cell is being typed in, show its row and the totals recalculated with the typed value.
+  const data = useMemo(() => (saved && preview ? withEdit(saved, preview.employeeId, { [preview.key]: preview.value }) : saved), [saved, preview])
+  const savedById = useMemo(() => new Map((saved?.rows ?? []).map((r) => [r.employee_id, r])), [saved])
   const approved = !!data?.period.approved_at
+  const canEdit = canManage && !approved
+  const busy = sync.isPending || upload.isPending || approve.isPending
   const rows = useMemo(() => {
     const q = normalize(search)
     return (data?.rows ?? []).filter((r) => !q || normalize(`${r.full_name} ${r.cedula}`).includes(q))
@@ -95,36 +135,45 @@ export function PayrollPage() {
   const periodLabel = monthLabel(year, month, i18n.language)
   const fileBase = `${locationName.replace(/\W+/g, '-').toLowerCase()}_${year}-${String(month).padStart(2, '0')}`
   const fail = (error: unknown) => toast('error', errorMessage(error))
-  const money = (n: number) => formatMoney(n, i18n.language)
+  const fmtMoney = (n: number) => formatMoney(n, i18n.language)
 
   const render = (row: PayrollRow, col: Column) => {
     const value = row[col.key]
-    if (col.kind === 'money') return money(value as number)
+    if (col.kind === 'money') return fmtMoney(value as number)
     if (col.kind === 'number') return formatNumber(value as number, i18n.language)
+    if (col.kind === 'percent') return `${formatNumber(value as number, i18n.language)} %`
+    if (col.kind === 'bool') return value ? t('common.yes') : t('common.no')
     if (col.kind === 'date') return formatDmy(value as string)
     return value as string
   }
 
-  const exportRows = () => data?.rows ?? []
-  const downloadTemplate = () =>
-    downloadCsv(`rol_plantilla_${fileBase}.csv`, ['cedula', 'nombre', 'otros_ingresos', 'otros_descuentos'], exportRows().map((r) => [r.cedula, r.full_name, csvAmount(r.other_income), csvAmount(r.other_deductions)]))
+  const saveCell = (row: PayrollRow, key: EditableInput, value: number) => {
+    const column = t(`payroll.columns.${key}`)
+    updateEntry.mutate(
+      { employeeId: row.employee_id, edit: { [key]: value } },
+      {
+        onSuccess: () => setAnnounce(`${t('payroll.edit.saved')} ${column}, ${row.full_name}: ${fmtMoney(value)}`),
+        onError: (error) => toast('error', t('payroll.edit.notSaved', { column, reason: errorMessage(error) })),
+      },
+    )
+  }
+
+  const exportRows = () => saved?.rows ?? []
+  const downloadTemplate = () => downloadCsv(`rol_plantilla_${fileBase}.csv`, TEMPLATE_HEADER, templateRows(exportRows()))
 
   const handleUpload = async (file: File) => {
     if (!data) return
     try {
-      const [header, ...lines] = await readCsvFile(file)
-      if (header?.[0]?.toLowerCase() !== 'cedula' || header.length < 4) return toast('error', t('schedules.import.badHeader'))
+      const parsed = parseTemplate(await readCsvFile(file))
+      if (!parsed) return toast('error', t('schedules.import.badHeader'))
       const byCedula = new Map(data.rows.map((r) => [r.cedula, r.employee_id]))
       const adjustments: Record<string, PayrollAdjustment> = {}
-      const errors: string[] = []
-      lines.forEach((l, i) => {
-        const id = byCedula.get(l[0] ?? '')
-        const income = Number((l[2] ?? '0').replace(',', '.'))
-        const deductions = Number((l[3] ?? '0').replace(',', '.'))
-        const valid = (n: number) => Number.isFinite(n) && n >= 0 && n <= 100_000
-        if (!id || !valid(income) || !valid(deductions)) return errors.push(`${i + 2}: ${l.slice(0, 4).join(' · ')}`)
-        adjustments[id] = { other_income: income, other_deductions: deductions }
-      })
+      const errors = [...parsed.errors]
+      for (const [cedula, adj] of parsed.adjustments) {
+        const id = byCedula.get(cedula)
+        if (id) adjustments[id] = { ...data.period.adjustments[id], ...adj }
+        else errors.push(cedula)
+      }
       if (Object.keys(adjustments).length) await upload.mutateAsync(adjustments)
       toast(errors.length ? 'error' : 'success', t('payroll.uploaded', { count: Object.keys(adjustments).length }) + (errors.length ? ` · ${t('shifts.importErrors', { count: errors.length })}` : ''), errors)
     } catch (error) {
@@ -135,12 +184,13 @@ export function PayrollPage() {
   const generateEntries = () => {
     if (!data) return
     // Summary journal entry per cost centre. Account codes come from the accounting plan in Milestone 3.
+    // Debe = total ingresos [W]; Haber = IESS personal [Y] + other deductions [AN − Y] + líquido [AO].
     const byCenter = new Map<string, { gross: number; iess: number; other: number; net: number }>()
     for (const r of data.rows) {
       const acc = byCenter.get(r.cost_center) ?? { gross: 0, iess: 0, other: 0, net: 0 }
-      acc.gross += r.gross_income
+      acc.gross += r.total_income
       acc.iess += r.iess_personal
-      acc.other += r.other_deductions
+      acc.other += r.total_deductions - r.iess_personal
       acc.net += r.net_pay
       byCenter.set(r.cost_center, acc)
     }
@@ -164,7 +214,7 @@ export function PayrollPage() {
     downloadCsv(
       `planilla_iess_${fileBase}.csv`,
       ['cedula', 'nombre', 'centro_costo_iess', 'dias', 'ingreso_gravado', 'aporte_personal'],
-      exportRows().map((r) => [r.cedula, r.full_name, r.iess_cost_center, r.days_worked, csvAmount(r.gross_income), csvAmount(r.iess_personal)]),
+      exportRows().map((r) => [r.cedula, r.full_name, r.iess_cost_center, r.days_worked, csvAmount(r.iess_taxable_income), csvAmount(r.iess_personal)]),
     )
 
   const needsApproval = approved ? undefined : t('payroll.needsApproval')
@@ -225,32 +275,89 @@ export function PayrollPage() {
         <EmptyState message={t('payroll.empty')} />
       ) : (
         <div className="relative">
+          <p className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink/70">
+            {canEdit ? (
+              <>
+                <span className="inline-flex items-center gap-1.5 font-medium text-ink">
+                  <span aria-hidden className="inline-block size-3.5 rounded-sm bg-editable ring-1 ring-editable-line" />
+                  {t('payroll.edit.legend')}
+                </span>
+                <span>{t('payroll.edit.hint')}</span>
+              </>
+            ) : (
+              <span className="inline-flex items-center gap-1.5">
+                <Lock aria-hidden className="size-3.5" />
+                {approved ? t('payroll.edit.locked') : t('payroll.edit.readOnly')}
+              </span>
+            )}
+          </p>
+          <p className="sr-only" aria-live="polite">
+            {announce}
+          </p>
           <div className="relative overflow-x-auto rounded-3xl bg-[#ececec] ring-1 ring-cell-line" tabIndex={0} aria-label={t('payroll.tableScroll')}>
-            <table className="w-full min-w-[1800px] border-collapse text-sm">
+            <table className="w-max min-w-full border-collapse text-sm">
               <caption className="sr-only">{t('payroll.caption', { period: periodLabel, location: locationName })}</caption>
               <thead className="bg-plum text-white">
+                <tr>
+                  {/* The sticky name column gets its own cell so group labels are not hidden under it while scrolling. */}
+                  <th scope="col" className="sticky left-0 z-10 border-b border-white/25 bg-plum">
+                    <span className="sr-only">{t('payroll.groups.employee')}</span>
+                  </th>
+                  {GROUPS.map((g, gi) => (
+                    <th
+                      key={g.id}
+                      scope="colgroup"
+                      colSpan={gi === 0 ? g.columns.length - 1 : g.columns.length}
+                      className="border-r border-b border-white/25 px-3 py-2 text-left text-[12px] leading-4 font-semibold tracking-wide uppercase"
+                    >
+                      {gi > 0 && <span className="sticky left-64 inline-block">{t(`payroll.groups.${g.id}`)}</span>}
+                    </th>
+                  ))}
+                </tr>
                 <tr>
                   {COLUMNS.map((c, i) => (
                     <th
                       key={c.key}
                       scope="col"
-                      className={`border-r border-white/25 px-3 py-4 text-center text-[13px] leading-4 font-semibold uppercase ${i === 0 ? 'sticky left-0 z-10 bg-plum' : ''}`}
+                      className={`max-w-[150px] min-w-[96px] border-r border-white/25 px-3 py-4 text-center text-[13px] leading-4 font-semibold uppercase ${i === 0 ? 'sticky left-0 z-10 bg-plum' : ''}`}
                     >
                       {t(`payroll.columns.${c.key}`)}
+                      {canEdit && isEditableInput(c.key) && (
+                        <span className="mt-1 block" title={t('payroll.edit.columnHint')}>
+                          <Pencil aria-hidden className="mx-auto size-3.5 text-editable-line" />
+                          <span className="sr-only">{t('payroll.edit.columnHint')}</span>
+                        </span>
+                      )}
                     </th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {pageRows.map((r) => (
+                {pageRows.map((r, ri) => (
                   <tr key={r.employee_id} className="bg-white even:bg-[#f7f7f8]">
                     {COLUMNS.map((c, i) =>
-                      i === 0 ? (
+                      canEdit && isEditableInput(c.key) ? (
+                        <td key={c.key} className="relative border-t border-r border-cell-line bg-editable px-1 py-1.5 hover:bg-editable-hover">
+                          <EditableAmountCell
+                            value={(savedById.get(r.employee_id) ?? r)[c.key]}
+                            label={t('payroll.edit.cellLabel', { column: t(`payroll.columns.${c.key}`), name: r.full_name })}
+                            row={ri}
+                            column={c.key}
+                            disabled={busy}
+                            onPreview={(value) => {
+                              const key = c.key as EditableInput
+                              setPreview(value === null ? null : { employeeId: r.employee_id, key, value })
+                            }}
+                            onCommit={(value) => saveCell(r, c.key as EditableInput, value)}
+                            onDiscard={(message) => toast('error', t('payroll.edit.notSaved', { column: t(`payroll.columns.${c.key}`), reason: message }))}
+                          />
+                        </td>
+                      ) : i === 0 ? (
                         <th key={c.key} scope="row" className="sticky left-0 z-10 border-t border-r border-cell-line bg-inherit px-3 py-3 text-left font-medium whitespace-nowrap">
                           {render(r, c)}
                         </th>
                       ) : (
-                        <td key={c.key} className={`border-t border-r border-cell-line px-3 py-3 whitespace-nowrap ${c.kind === 'money' || c.kind === 'number' ? 'text-right tabular-nums' : 'text-center'} ${c.key === 'net_pay' ? 'font-semibold text-brand-navy' : ''}`}>
+                        <td key={c.key} className={`border-t border-r border-cell-line px-3 py-3 whitespace-nowrap ${c.kind === 'money' || c.kind === 'number' ? 'text-right tabular-nums' : 'text-center'} ${c.key === 'net_pay' ? 'font-semibold text-brand-navy' : STRONG.has(c.key) ? 'font-semibold' : ''}`}>
                           {render(r, c)}
                         </td>
                       ),
@@ -262,7 +369,7 @@ export function PayrollPage() {
                 <tr className="bg-plum/10 font-semibold">
                   {COLUMNS.map((c, i) => (
                     <td key={c.key} className={`border-t border-r border-cell-line px-3 py-3 whitespace-nowrap ${i === 0 ? 'sticky left-0 z-10 bg-[#efedf6] text-left' : 'text-right tabular-nums'}`}>
-                      {i === 0 ? t('payroll.totals', { count: data.rows.length }) : TOTAL_KEYS.has(c.key) ? money(data.totals[c.key as keyof typeof data.totals]) : ''}
+                      {i === 0 ? t('payroll.totals', { count: data.rows.length }) : TOTALS.has(c.key) ? fmtMoney(data.totals[c.key as TotalKey]) : ''}
                     </td>
                   ))}
                 </tr>

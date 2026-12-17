@@ -1,5 +1,5 @@
 import { ChevronsRight, Disc3, Download, Paperclip, PencilLine, Upload } from 'lucide-react'
-import { useMemo, useRef, useState } from 'react'
+import { Fragment, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 
@@ -13,15 +13,16 @@ import { Toolbar, ToolbarButton, ToolbarUpload } from '../../components/ui/Toolb
 import { errorMessage } from '../../lib/api'
 import { downloadCsv, readCsvFile } from '../../lib/csv'
 import { daysInMonth, formatDmy, monthOptions, pad, todayIso, weekDays, weeksOfMonth } from '../../lib/dates'
+import { normalize } from '../../lib/mock'
 import { normalizeTime } from '../../lib/time'
 import { useAuth } from '../auth/AuthContext'
 import { useLocations, usePeople, useWorkers } from '../catalog/api'
 import { fullName } from '../catalog/types'
-import { AdjustHoursDialog } from './AdjustHoursDialog'
+import { AdjustHoursPanel } from './AdjustHoursPanel'
 import { changesService, useAdjustHours, useAttach, useChanges, useClosePeriod, useImportChanges, usePeriod, useSetStatus } from './api'
-import { ApprovalButton } from './ApprovalButton'
+import { ApprovalButton, useStatusLabel } from './ApprovalButton'
 import type { ChangeImportRow } from './service'
-import { CHANGE_TYPES, type ChangeFilters, type ChangeStatus, type ChangeType, type ScheduleChange } from './types'
+import { CHANGE_STATUSES, CHANGE_TYPES, isChangeStatus, type ChangeFilters, type ChangeStatus, type ChangeType } from './types'
 
 const PAGE_SIZE = 12
 const CSV_HEADER = ['fecha', 'cedula', 'trabajador', 'tipo', 'motivo', 'entrada_bio', 'fecha_salida_bio', 'salida_bio', 'horario_asignado', 'estado']
@@ -31,6 +32,7 @@ function useChangeParams(defaultLocation?: string) {
   const get = (k: string) => params.get(k) ?? undefined
   const month = /^\d{4}-\d{2}$/.test(get('mes') ?? '') ? get('mes')! : todayIso().slice(0, 7)
   const type = get('tipo')
+  const status = get('estado')
   const filters: ChangeFilters = {
     location_id: get('local') ?? defaultLocation ?? '',
     month,
@@ -38,6 +40,7 @@ function useChangeParams(defaultLocation?: string) {
     day: get('dia'),
     employee_id: get('trabajador'),
     type: CHANGE_TYPES.includes(type as ChangeType) ? (type as ChangeType) : undefined,
+    status: isChangeStatus(status) ? status : undefined,
   }
   const page = Math.max(1, Number(params.get('page')) || 1)
   const set = (patch: Record<string, string | undefined>) => {
@@ -50,6 +53,13 @@ function useChangeParams(defaultLocation?: string) {
     setParams(p, { replace: true })
   }
   return { filters, page, set }
+}
+
+/** Reads the optional `estado` CSV column: the status code or its Spanish/English name (case and accents ignored). */
+function parseStatus(value: string, names: (s: ChangeStatus, lng: string) => string): ChangeStatus | null | undefined {
+  const v = normalize(value)
+  if (!v) return undefined
+  return CHANGE_STATUSES.find((s) => s === v || normalize(names(s, 'es')) === v || normalize(names(s, 'en')) === v) ?? null
 }
 
 export function ChangesPage() {
@@ -71,12 +81,14 @@ export function ChangesPage() {
 
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [bulk, setBulk] = useState<ChangeStatus | null>(null)
-  const [editing, setEditing] = useState<ScheduleChange | null>(null)
+  // Id of the row whose "Editar Horas" panel is open (one at a time).
+  const [editing, setEditing] = useState<string | null>(null)
   const [closing, setClosing] = useState(false)
   const [downloading, setDownloading] = useState(false)
   const attachFor = useRef<string | null>(null)
   const attachInput = useRef<HTMLInputElement>(null)
 
+  const statusLabel = useStatusLabel()
   const people = useMemo(() => new Map((allWorkers.data ?? []).map((p) => [p.id, p])), [allWorkers.data])
   const items = list.data?.items ?? []
   const closed = !!period.data?.closed_at
@@ -140,10 +152,11 @@ export function ChangesPage() {
       const parsed: ChangeImportRow[] = []
       const errors: string[] = []
       rows.forEach((r, i) => {
-        const [date = '', cedula = '', , type = '', reason = '', entry = '', exitDate = '', exit = '', assigned = ''] = r
+        const [date = '', cedula = '', , type = '', reason = '', entry = '', exitDate = '', exit = '', assigned = '', statusCell = ''] = r
         const entryOk = normalizeTime(entry)
         const exitOk = normalizeTime(exit)
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !CHANGE_TYPES.includes(type as ChangeType) || entryOk === null || exitOk === null)
+        const status = parseStatus(statusCell, (s, lng) => t(`changes.status.${s}`, { lng }))
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !CHANGE_TYPES.includes(type as ChangeType) || entryOk === null || exitOk === null || status === null)
           return errors.push(`${i + 2}: ${r.join(' · ').slice(0, 60)}`)
         parsed.push({
           date,
@@ -154,6 +167,7 @@ export function ChangesPage() {
           bio_exit_date: exitOk ? exitDate || date : null,
           bio_exit_time: exitOk || null,
           assigned: assigned.slice(0, 40),
+          status,
         })
       })
       const result = parsed.length ? await importChanges.mutateAsync({ location: filters.location_id, rows: parsed }) : { created: 0, updated: 0, errors: [] }
@@ -168,8 +182,8 @@ export function ChangesPage() {
     }
   }
 
-  const head = 'border border-black/70 px-2 py-2 text-left text-[11px] font-semibold text-ink-soft'
-  const cell = 'border border-black/70 px-2 py-1.5 text-[12px] text-ink-soft'
+  const head = 'border border-black/60 bg-changes-head px-2 py-2 text-left text-[11px] font-semibold text-white'
+  const cell = 'border border-black/60 px-2 py-1.5 text-[12px] text-ink-soft'
 
   return (
     <PageShell wide>
@@ -178,34 +192,34 @@ export function ChangesPage() {
         <Badge tone="brand">{t('common.demoData')}</Badge>
       </PageHeader>
 
-      <Toolbar wrap label={t('changes.toolbar.label')} className="items-end gap-x-2 gap-y-2 px-3 py-2">
-        <Select label={t('schedules.filters.location')} value={filters.location_id} options={(locations.data ?? []).map((l) => ({ value: l.id, label: l.name }))} onChange={(v) => set({ local: v, trabajador: undefined })} className="w-28" />
-        <Select label={t('schedules.filters.month')} value={filters.month} options={monthOptions(year, i18n.language)} onChange={(v) => set({ mes: v, semana: undefined, dia: undefined })} className="w-44" />
+      <Toolbar wrap label={t('changes.toolbar.label')} className="items-end gap-x-1.5 gap-y-2 px-3 py-2">
+        <Select label={t('schedules.filters.location')} value={filters.location_id} options={(locations.data ?? []).map((l) => ({ value: l.id, label: l.name }))} onChange={(v) => set({ local: v, trabajador: undefined })} className="w-[104px]" />
+        <Select label={t('schedules.filters.month')} value={filters.month} options={monthOptions(year, i18n.language)} onChange={(v) => set({ mes: v, semana: undefined, dia: undefined })} className="w-40" />
         <Select
           label={t('schedules.filters.week')}
           value={filters.week ?? ''}
           placeholder={t('common.all')}
           options={weeks.map((w, i) => ({ value: w, label: `${i + 1} · ${formatDmy(w).slice(0, 5).replace('-', '/')}` }))}
           onChange={(v) => set({ semana: v, dia: undefined })}
-          className="w-28"
+          className="w-24"
         />
-        <Select label={t('changes.filters.day')} value={filters.day ?? ''} placeholder={t('common.all')} options={days.map((d) => ({ value: d, label: d.slice(8) }))} onChange={(v) => set({ dia: v })} className="w-24" />
+        <Select label={t('changes.filters.day')} value={filters.day ?? ''} placeholder={t('common.all')} options={days.map((d) => ({ value: d, label: d.slice(8) }))} onChange={(v) => set({ dia: v })} className="w-[88px]" />
         <Select
           label={t('changes.filters.worker')}
           value={filters.employee_id ?? ''}
           placeholder={t('common.all')}
           options={(workers.data ?? []).filter((p) => p.role === 'operativo').map((p) => ({ value: p.id, label: fullName(p) }))}
           onChange={(v) => set({ trabajador: v })}
-          className="w-40"
+          className="w-[120px]"
         />
-        <Select label={t('changes.filters.type')} value={filters.type ?? ''} placeholder={t('common.all')} options={CHANGE_TYPES.map((c) => ({ value: c, label: t(`changes.types.${c}`) }))} onChange={(v) => set({ tipo: v })} className="w-36" />
+        <Select label={t('changes.filters.type')} value={filters.type ?? ''} placeholder={t('common.all')} options={CHANGE_TYPES.map((c) => ({ value: c, label: t(`changes.types.${c}`) }))} onChange={(v) => set({ tipo: v })} className="w-[120px]" />
         {canManage && (
           <Select
             label={t('changes.filters.bulk')}
             value=""
-            placeholder={selected.size ? t('common.selected', { count: selected.size }) : t('changes.bulk.placeholder')}
+            placeholder={selected.size ? `${t('changes.bulk.choose')} (${selected.size})` : t('changes.bulk.placeholder')}
             disabled={readOnly || selected.size === 0}
-            options={(['approved', 'rejected', 'pending'] as const).map((s) => ({ value: s, label: t(`changes.bulk.${s}`) }))}
+            options={CHANGE_STATUSES.map((s) => ({ value: s, label: statusLabel(s) }))}
             onChange={(v) => setBulk(v)}
             className="w-40"
           />
@@ -240,87 +254,119 @@ export function ChangesPage() {
                 <th scope="col" className={`${head} text-center`}>
                   {t('changes.columns.approved')}
                 </th>
-                <th scope="col" className={`${head} w-14 text-center leading-3`}>
+                <th scope="col" className="w-14 border border-black/60 bg-white px-1 py-2 text-center text-[11px] leading-3 font-semibold text-ink-soft">
                   {t('changes.columns.edit')}
                 </th>
               </tr>
             </thead>
             <tbody>
-              {items.map((c) => {
+              {items.map((c, index) => {
                 const name = nameOf(c.employee_id)
                 const adj = c.adjustment
+                const open = editing === c.id
                 return (
-                  <tr key={c.id} aria-selected={selected.has(c.id)} className="aria-selected:bg-accent/[.04]">
-                    <td className="px-1 text-center">
-                      <Checkbox
-                        label={t('changes.selectRow', { name, date: formatDmy(c.date) })}
-                        hideLabel
-                        checked={selected.has(c.id)}
-                        onChange={(e) =>
-                          setSelected((prev) => {
-                            const next = new Set(prev)
-                            if (e.target.checked) next.add(c.id)
-                            else next.delete(c.id)
-                            return next
-                          })
-                        }
-                      />
-                    </td>
-                    <td className={`${cell} whitespace-nowrap tabular-nums`}>{formatDmy(c.date)}</td>
-                    <td className={cell}>{t(`changes.workdays.${c.workday}`)}</td>
-                    <td className={`${cell} font-medium`}>{name}</td>
-                    <td className={`${cell} tabular-nums`}>
-                      {adj ? <Adjusted original={c.bio_entry_time} value={adj.entry_time} /> : (c.bio_entry_time ?? '—')}
-                    </td>
-                    <td className={`${cell} whitespace-nowrap tabular-nums`}>{formatDmy((adj ? adj.exit_date : c.bio_exit_date) ?? '') || '—'}</td>
-                    <td className={`${cell} tabular-nums`}>
-                      {adj ? <Adjusted original={c.bio_exit_time} value={adj.exit_time} /> : (c.bio_exit_time ?? '—')}
-                    </td>
-                    <td className={`${cell} whitespace-nowrap tabular-nums`}>{c.assigned}</td>
-                    <td className={cell}>
-                      <span className="block font-medium">{t(`changes.types.${c.type}`)}</span>
-                      <span className="block text-[11px] text-ink/60">{c.reason}</span>
-                    </td>
-                    <td className={cell}>
-                      {c.attachment ? (
-                        <span className="inline-flex max-w-[130px] items-center gap-1 truncate text-[11px] text-icon" title={c.attachment.name}>
-                          <Paperclip aria-hidden className="size-3.5 shrink-0" />
-                          <span className="truncate">{c.attachment.name}</span>
-                        </span>
-                      ) : canManage && !closed ? (
+                  <Fragment key={c.id}>
+                    <tr aria-selected={selected.has(c.id)} className={index % 2 ? '[&>td:not(:first-child)]:bg-changes-row-alt' : '[&>td:not(:first-child)]:bg-white'}>
+                      <td className="px-1 text-center">
+                        <Checkbox
+                          label={t('changes.selectRow', { name, date: formatDmy(c.date) })}
+                          hideLabel
+                          checked={selected.has(c.id)}
+                          onChange={(e) =>
+                            setSelected((prev) => {
+                              const next = new Set(prev)
+                              if (e.target.checked) next.add(c.id)
+                              else next.delete(c.id)
+                              return next
+                            })
+                          }
+                        />
+                      </td>
+                      <td className={`${cell} whitespace-nowrap tabular-nums`}>{formatDmy(c.date)}</td>
+                      <td className={cell}>{t(`changes.workdays.${c.workday}`)}</td>
+                      <td className={`${cell} font-medium`}>{name}</td>
+                      <td className={`${cell} tabular-nums`}>
+                        {adj ? <Adjusted original={c.bio_entry_time} value={adj.entry_time} day={adj.entry_date && adj.entry_date !== c.date ? formatDmy(adj.entry_date).slice(0, 5) : null} /> : (c.bio_entry_time ?? '—')}
+                      </td>
+                      <td className={`${cell} whitespace-nowrap tabular-nums`}>{formatDmy((adj ? adj.exit_date : c.bio_exit_date) ?? '') || '—'}</td>
+                      <td className={`${cell} tabular-nums`}>
+                        {adj ? <Adjusted original={c.bio_exit_time} value={adj.exit_time} /> : (c.bio_exit_time ?? '—')}
+                      </td>
+                      <td className={`${cell} whitespace-nowrap tabular-nums`}>{c.assigned}</td>
+                      <td className={cell}>
+                        <span className="block font-medium">{t(`changes.types.${c.type}`)}</span>
+                        <span className="block text-[11px] text-ink/60">{c.reason}</span>
+                      </td>
+                      <td className={cell}>
+                        {c.attachment ? (
+                          <span className="inline-flex max-w-[130px] items-center gap-1 truncate text-[11px] text-icon" title={c.attachment.name}>
+                            <Paperclip aria-hidden className="size-3.5 shrink-0" />
+                            <span className="truncate">{c.attachment.name}</span>
+                          </span>
+                        ) : canManage && !closed ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              attachFor.current = c.id
+                              attachInput.current?.click()
+                            }}
+                            disabled={attach.isPending && attach.variables?.id === c.id}
+                            className="inline-flex items-center gap-1 rounded px-1 text-[11px] text-ink/70 underline decoration-dotted hover:text-icon"
+                          >
+                            {attach.isPending && attach.variables?.id === c.id ? <Spinner className="size-3" /> : <Paperclip aria-hidden className="size-3.5" />}
+                            {t('changes.attach')}
+                          </button>
+                        ) : (
+                          <span className="text-ink/40">—</span>
+                        )}
+                      </td>
+                      <td className={`${cell} text-center`}>
+                        <ApprovalButton status={c.status} label={`${name} ${formatDmy(c.date)}`} disabled={readOnly || setStatus.isPending} onChange={(s) => changeStatus([c.id], s)} />
+                      </td>
+                      <td className={`${cell} text-center`}>
                         <button
                           type="button"
-                          onClick={() => {
-                            attachFor.current = c.id
-                            attachInput.current?.click()
-                          }}
-                          disabled={attach.isPending && attach.variables?.id === c.id}
-                          className="inline-flex items-center gap-1 rounded px-1 text-[11px] text-ink/70 underline decoration-dotted hover:text-icon"
+                          onClick={() => setEditing(open ? null : c.id)}
+                          disabled={readOnly}
+                          aria-expanded={open}
+                          aria-controls={`adjust-${c.id}`}
+                          aria-label={t('changes.adjust.open', { name, date: formatDmy(c.date) })}
+                          title={adj ? t('changes.adjust.edited') : t('changes.columns.edit')}
+                          className={`relative mx-auto grid size-7 place-items-center rounded-full bg-status-yellow text-status-yellow-ink shadow-xs transition hover:brightness-95 disabled:opacity-35 ${open ? 'ring-2 ring-icon ring-offset-1' : ''}`}
                         >
-                          {attach.isPending && attach.variables?.id === c.id ? <Spinner className="size-3" /> : <Paperclip aria-hidden className="size-3.5" />}
-                          {t('changes.attach')}
+                          <ChevronsRight aria-hidden className={`size-5 transition-transform ${open ? 'rotate-90' : ''}`} strokeWidth={2.75} />
+                          {adj && <PencilLine aria-hidden className="absolute -top-1 -right-1 size-3.5 rounded-full bg-white p-px text-accent" />}
                         </button>
-                      ) : (
-                        <span className="text-ink/40">—</span>
-                      )}
-                    </td>
-                    <td className={`${cell} text-center`}>
-                      <ApprovalButton status={c.status} label={`${name} ${formatDmy(c.date)}`} disabled={readOnly || setStatus.isPending} onChange={(s) => changeStatus([c.id], s)} />
-                    </td>
-                    <td className={`${cell} text-center`}>
-                      <button
-                        type="button"
-                        onClick={() => setEditing(c)}
-                        disabled={readOnly}
-                        aria-label={t('changes.adjust.open', { name, date: formatDmy(c.date) })}
-                        title={adj ? t('changes.adjust.edited') : t('changes.columns.edit')}
-                        className="relative grid size-8 place-items-center rounded-lg text-ink hover:bg-black/5 disabled:opacity-35"
-                      >
-                        <ChevronsRight aria-hidden className="size-5" strokeWidth={2.5} />
-                        {adj && <PencilLine aria-hidden className="absolute -top-0.5 -right-0.5 size-3 text-accent" />}
-                      </button>
-                    </td>
-                  </tr>
+                      </td>
+                    </tr>
+                    {open && (
+                      <tr id={`adjust-${c.id}`}>
+                        <td />
+                        <td colSpan={11} className="bg-black/[.03] px-2 py-2">
+                          <div className="ml-auto max-w-[760px]">
+                            <AdjustHoursPanel
+                              change={c}
+                              workerName={name}
+                              busy={adjust.isPending}
+                              onClose={() => setEditing(null)}
+                              onSave={(input) =>
+                                adjust.mutate(
+                                  { id: c.id, input, by: user?.full_name ?? '' },
+                                  {
+                                    onSuccess: () => {
+                                      setEditing(null)
+                                      toast('success', t('changes.adjust.saved'))
+                                    },
+                                    onError: fail,
+                                  },
+                                )
+                              }
+                            />
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
                 )
               })}
             </tbody>
@@ -342,30 +388,11 @@ export function ChangesPage() {
           if (file && id) attach.mutate({ id, file }, { onSuccess: () => toast('success', t('changes.attached')), onError: fail })
         }}
       />
-      <AdjustHoursDialog
-        change={editing}
-        workerName={editing ? nameOf(editing.employee_id) : ''}
-        busy={adjust.isPending}
-        onClose={() => setEditing(null)}
-        onSave={(input) =>
-          editing &&
-          adjust.mutate(
-            { id: editing.id, input, by: user?.full_name ?? '' },
-            {
-              onSuccess: () => {
-                setEditing(null)
-                toast('success', t('changes.adjust.saved'))
-              },
-              onError: fail,
-            },
-          )
-        }
-      />
       <ConfirmDialog
         open={!!bulk}
         title={t('changes.filters.bulk')}
-        confirmLabel={bulk ? t(`changes.bulk.${bulk}`) : ''}
-        tone={bulk === 'rejected' ? 'danger' : 'primary'}
+        confirmLabel={bulk ? t('changes.bulk.mark', { status: statusLabel(bulk) }) : ''}
+        tone="primary"
         busy={setStatus.isPending}
         onClose={() => setBulk(null)}
         onConfirm={() =>
@@ -376,7 +403,7 @@ export function ChangesPage() {
           })
         }
       >
-        <p>{bulk && t('changes.bulk.confirm', { count: selected.size, status: t(`changes.status.${bulk}`) })}</p>
+        <p>{bulk && t('changes.bulk.confirm', { count: selected.size, status: statusLabel(bulk) })}</p>
       </ConfirmDialog>
       <ConfirmDialog
         open={closing}
@@ -398,11 +425,12 @@ export function ChangesPage() {
   )
 }
 
-function Adjusted({ original, value }: { original: string | null; value: string | null }) {
+function Adjusted({ original, value, day = null }: { original: string | null; value: string | null; day?: string | null }) {
   const { t } = useTranslation()
-  if (original === value) return <>{value ?? '—'}</>
+  if (original === value && !day) return <>{value ?? '—'}</>
   return (
     <span title={t('changes.adjust.edited')}>
+      {day && <span className="mr-1 text-[11px] text-icon">{day}</span>}
       <span className="font-semibold text-icon">{value ?? '—'}</span>
       <s className="ml-1 text-[11px] text-ink/45">{original ?? '—'}</s>
     </span>

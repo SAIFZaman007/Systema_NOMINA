@@ -1,5 +1,5 @@
-import { Pencil, Plus, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { ChevronRight, Pencil, Trash2 } from 'lucide-react'
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button, Dialog } from '../../components/Dialog'
@@ -9,10 +9,11 @@ import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { FormField, inputClass } from '../../components/ui/Field'
 import { Badge, EmptyState, ErrorState, SkeletonRows } from '../../components/ui/States'
 import { errorMessage } from '../../lib/api'
-import { useCostCenters } from '../catalog/api'
-import type { CostCenter } from '../catalog/types'
-import { useCostCenterMutations } from './api'
+import { useCostCenters, useLocations } from '../catalog/api'
+import type { CostCenter, Location } from '../catalog/types'
+import { useCostCenterMutations, useLocationMutations } from './api'
 import type { CostCenterInput } from './types'
+import { AddButton, Card, SectionTitle } from './ui'
 
 export function CostCentersTab({ canEdit }: { canEdit: boolean }) {
   const { t } = useTranslation()
@@ -22,21 +23,35 @@ export function CostCentersTab({ canEdit }: { canEdit: boolean }) {
   const [editing, setEditing] = useState<CostCenter | null | undefined>(undefined)
   const [deleting, setDeleting] = useState<CostCenter | null>(null)
 
-  if (query.isError) return <ErrorState message={t('settings.loadError')} onRetry={() => void query.refetch()} />
-  if (!query.data) return <SkeletonRows rows={4} />
+  const locations = useLocations()
+  const [addingLocation, setAddingLocation] = useState(false)
+
+  if (query.isError || locations.isError)
+    return <ErrorState message={t('settings.loadError')} onRetry={() => void Promise.all([query.refetch(), locations.refetch()])} />
+  if (!query.data || !locations.data) return <SkeletonRows rows={4} />
   return (
-    <div className="mx-auto w-full max-w-2xl">
+    <div className="space-y-5">
+    <Card>
+      <SectionTitle>{t('settings.tabs.centers')}</SectionTitle>
       {canEdit && (
-        <div className="mb-3 flex justify-end">
-          <Button onClick={() => setEditing(null)}>
-            <Plus aria-hidden className="size-4" /> {t('settings.centers.add')}
-          </Button>
+        <div className="mb-4 flex flex-wrap justify-between gap-3">
+          <AddButton label={t('settings.mapping.addLocation')} onClick={() => setAddingLocation(true)} />
+          <AddButton label={t('settings.mapping.addCenter')} onClick={() => setEditing(null)} />
         </div>
       )}
+      <ul aria-label={t('settings.mapping.label')} className="space-y-3 sm:space-y-6 sm:px-6">
+        {locations.data.map((l) => (
+          <MappingRow key={l.id} location={l} centers={query.data} canEdit={canEdit} />
+        ))}
+      </ul>
+      <p className="mt-4 text-xs text-ink/55">{t('settings.mapping.note')}</p>
+    </Card>
+    <Card>
+      <SectionTitle>{t('settings.centers.registered')}</SectionTitle>
       {query.data.length === 0 ? (
         <EmptyState message={t('settings.centers.empty')} />
       ) : (
-        <div className="relative overflow-x-auto rounded-xl bg-white">
+        <div className="relative overflow-x-auto rounded-xl bg-white ring-1 ring-black/5">
           <table className="w-full min-w-[520px] text-sm">
             <caption className="sr-only">{t('settings.tabs.centers')}</caption>
             <thead className="text-left text-[13px] text-ink-soft">
@@ -73,7 +88,9 @@ export function CostCentersTab({ canEdit }: { canEdit: boolean }) {
           </table>
         </div>
       )}
+    </Card>
       <CostCenterDialog center={editing} onClose={() => setEditing(undefined)} />
+      <LocationDialog open={addingLocation} centers={query.data} onClose={() => setAddingLocation(false)} />
       <ConfirmDialog
         open={!!deleting}
         title={t('settings.centers.delete')}
@@ -92,6 +109,108 @@ export function CostCentersTab({ canEdit }: { canEdit: boolean }) {
         <p>{t('settings.centers.confirmDelete', { name: deleting?.name ?? '' })}</p>
       </ConfirmDialog>
     </div>
+  )
+}
+
+/** "Local → Centro de costo": changing the select saves the mapping right away. */
+function MappingRow({ location, centers, canEdit }: { location: Location; centers: CostCenter[]; canEdit: boolean }) {
+  const { t } = useTranslation()
+  const toast = useToast()
+  const { setCenter } = useLocationMutations()
+  const id = useId()
+  const current = location.cost_center_id ?? ''
+  const busy = setCenter.isPending
+  return (
+    <li className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-6">
+      <span id={`${id}-loc`} className="truncate rounded-lg border border-line bg-white px-3 py-2 text-sm text-ink shadow-xs sm:px-4">
+        {location.name}
+      </span>
+      <span aria-hidden className="flex w-8 items-center text-icon sm:w-48">
+        <span className="h-0.5 flex-1 rounded bg-current" />
+        <ChevronRight className="-ml-2.5 size-5" strokeWidth={2.25} />
+      </span>
+      <div className="relative">
+        <label htmlFor={id} className="sr-only">
+          {t('settings.mapping.centerFor', { local: location.name })}
+        </label>
+        <select
+          id={id}
+          value={current}
+          disabled={!canEdit || busy}
+          onChange={(e) =>
+            setCenter.mutate(
+              { id: location.id, centerId: e.target.value || null },
+              { onSuccess: () => toast('success', t('settings.mapping.saved', { local: location.name })), onError: (err) => toast('error', errorMessage(err)) },
+            )
+          }
+          className={`${inputClass} h-10 w-full`}
+        >
+          <option value="">{t('settings.mapping.unassigned')}</option>
+          {centers
+            .filter((c) => c.is_active || c.id === current)
+            .map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+        </select>
+        {busy && <Spinner className="absolute top-1/2 right-8 size-4 -translate-y-1/2" />}
+      </div>
+    </li>
+  )
+}
+
+function LocationDialog({ open, centers, onClose }: { open: boolean; centers: CostCenter[]; onClose: () => void }) {
+  const { t } = useTranslation()
+  return (
+    <Dialog open={open} onClose={onClose} title={t('settings.mapping.addLocation')} size="sm">
+      {open && <LocationForm centers={centers} onDone={onClose} />}
+    </Dialog>
+  )
+}
+
+function LocationForm({ centers, onDone }: { centers: CostCenter[]; onDone: () => void }) {
+  const { t } = useTranslation()
+  const toast = useToast()
+  const { create } = useLocationMutations()
+  const [name, setName] = useState('')
+  const [centerId, setCenterId] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!name.trim()) return setError(t('common.required'))
+    create.mutate(
+      { name, cost_center_id: centerId || null },
+      { onSuccess: () => (toast('success', t('settings.mapping.locationCreated')), onDone()), onError: (err) => setError(errorMessage(err)) },
+    )
+  }
+  return (
+    <form onSubmit={submit} noValidate className="space-y-4">
+      <FormField label={t('settings.mapping.locationName')} htmlFor="loc-name" error={error ?? undefined}>
+        <input id="loc-name" className={inputClass} maxLength={60} value={name} onChange={(e) => setName(e.target.value)} aria-invalid={!!error} autoFocus />
+      </FormField>
+      <FormField label={t('settings.tabs.centers')} htmlFor="loc-center">
+        <select id="loc-center" className={inputClass} value={centerId} onChange={(e) => setCenterId(e.target.value)}>
+          <option value="">{t('settings.mapping.unassigned')}</option>
+          {centers
+            .filter((c) => c.is_active)
+            .map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+        </select>
+      </FormField>
+      <div className="flex justify-end gap-2 border-t border-black/5 pt-4">
+        <Button variant="ghost" onClick={onDone} disabled={create.isPending}>
+          {t('common.cancel')}
+        </Button>
+        <Button type="submit" disabled={create.isPending}>
+          {create.isPending && <Spinner className="size-4" />}
+          {t('common.save')}
+        </Button>
+      </div>
+    </form>
   )
 }
 

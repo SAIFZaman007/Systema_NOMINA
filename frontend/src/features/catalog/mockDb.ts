@@ -4,9 +4,9 @@ import { withCheckDigit } from './cedula'
 import type { CostCenter, Location, Person, Role } from './types'
 
 export const locationsTable = createTable<Location>('locations', () => [
-  { id: 'loc-pl-toros', name: 'PL Toros' },
-  { id: 'loc-scala', name: 'Scala' },
-  { id: 'loc-matriz', name: 'Matriz' },
+  { id: 'loc-pl-toros', name: 'PL Toros', cost_center_id: 'cc-ops' },
+  { id: 'loc-scala', name: 'Scala', cost_center_id: 'cc-service' },
+  { id: 'loc-matriz', name: 'Matriz', cost_center_id: 'cc-admin' },
 ])
 
 export const costCentersTable = createTable<CostCenter>('cost-centers', () => [

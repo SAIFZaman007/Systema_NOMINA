@@ -8,8 +8,8 @@ import { FormField, inputClass } from '../../components/ui/Field'
 import { ErrorState, SkeletonRows } from '../../components/ui/States'
 import { errorMessage } from '../../lib/api'
 import { normalizeTime } from '../../lib/time'
-import { useHourRules, usePayrollSettings, useSaveHourRules, useSavePayrollSettings } from './api'
-import type { HourRules, PayrollSettings } from './types'
+import { usePayrollSettings, useSavePayrollSettings } from './api'
+import type { PayrollSettings } from './types'
 
 type Field<T> = { key: keyof T; min?: number; max?: number; step?: string; kind?: 'number' | 'time' | 'select'; options?: { value: string; label: string }[] }
 
@@ -22,6 +22,7 @@ function SettingsForm<T extends object>({
   canEdit,
   saving,
   onSave,
+  embedded = false,
 }: {
   value: T
   fields: Field<T>[]
@@ -30,6 +31,8 @@ function SettingsForm<T extends object>({
   canEdit: boolean
   saving: boolean
   onSave: (v: T) => void
+  /** Inside another card: no card chrome of its own. */
+  embedded?: boolean
 }) {
   const { t } = useTranslation()
   const initial = () => Object.fromEntries(Object.entries(value).map(([k, v]) => [k, String(v)]))
@@ -61,7 +64,7 @@ function SettingsForm<T extends object>({
   }
 
   return (
-    <form onSubmit={submit} noValidate className="mx-auto w-full max-w-xl rounded-xl bg-white p-5">
+    <form onSubmit={submit} noValidate className={embedded ? 'w-full max-w-xl' : 'mx-auto w-full max-w-xl rounded-xl bg-white p-5'}>
       <fieldset disabled={!canEdit} className="grid gap-4 sm:grid-cols-2">
         {fields.map((f) => {
           const id = `set-${String(f.key)}`
@@ -110,7 +113,7 @@ function SettingsForm<T extends object>({
   )
 }
 
-export function PayrollSettingsTab({ canEdit }: { canEdit: boolean }) {
+export function PayrollSettingsTab({ canEdit, embedded = false }: { canEdit: boolean; embedded?: boolean }) {
   const { t } = useTranslation()
   const toast = useToast()
   const query = usePayrollSettings()
@@ -122,6 +125,7 @@ export function PayrollSettingsTab({ canEdit }: { canEdit: boolean }) {
       key={JSON.stringify(query.data)}
       value={query.data}
       canEdit={canEdit}
+      embedded={embedded}
       saving={save.isPending}
       label={(k) => t(`settings.payroll.${k}`)}
       hint={(k) => (k === 'monthly_hours' ? t('settings.payroll.monthlyHoursHint') : undefined)}
@@ -132,33 +136,6 @@ export function PayrollSettingsTab({ canEdit }: { canEdit: boolean }) {
         { key: 'iess_personal_rate', min: 0, max: 100, step: '0.01' },
         { key: 'overtime_50_factor', min: 1, max: 5, step: '0.01' },
         { key: 'overtime_100_factor', min: 1, max: 5, step: '0.01' },
-      ]}
-      onSave={(v) => save.mutate(v, { onSuccess: () => toast('success', t('common.saved')), onError: (e) => toast('error', errorMessage(e)) })}
-    />
-  )
-}
-
-export function HourRulesTab({ canEdit }: { canEdit: boolean }) {
-  const { t } = useTranslation()
-  const toast = useToast()
-  const query = useHourRules()
-  const save = useSaveHourRules()
-  if (query.isError) return <ErrorState message={t('settings.loadError')} onRetry={() => void query.refetch()} />
-  if (!query.data) return <SkeletonRows rows={4} />
-  return (
-    <SettingsForm<HourRules>
-      key={JSON.stringify(query.data)}
-      value={query.data}
-      canEdit={canEdit}
-      saving={save.isPending}
-      label={(k) => t(`settings.hours.${k}`)}
-      hint={(k) => (k === 'min_rest_hours' ? t('settings.hours.restHint') : k === 'night_start' ? t('settings.hours.nightHint') : undefined)}
-      fields={[
-        { key: 'max_daily_hours', min: 1, max: 24, step: '0.5' },
-        { key: 'max_weekly_hours', min: 1, max: 168, step: '0.5' },
-        { key: 'min_rest_hours', min: 0, max: 24, step: '0.5' },
-        { key: 'night_start', kind: 'time' },
-        { key: 'night_end', kind: 'time' },
       ]}
       onSave={(v) => save.mutate(v, { onSuccess: () => toast('success', t('common.saved')), onError: (e) => toast('error', errorMessage(e)) })}
     />

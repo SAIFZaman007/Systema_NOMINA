@@ -46,22 +46,34 @@ export function createTable<T>(name: string, seed: () => T[]) {
   const key = STORAGE_PREFIX + name
   let rows: T[] | null = null
 
-  const load = (): T[] => {
-    if (rows) return rows
-    try {
-      const raw = sessionStorage.getItem(key)
-      rows = raw ? (JSON.parse(raw) as T[]) : seed()
-    } catch {
-      rows = seed()
-    }
-    return rows
-  }
   const persist = () => {
     try {
       sessionStorage.setItem(key, JSON.stringify(rows))
     } catch {
       /* storage full or disabled: keep working in memory */
     }
+  }
+  const load = (): T[] => {
+    if (rows) return rows
+    let raw: string | null = null
+    try {
+      raw = sessionStorage.getItem(key)
+    } catch {
+      /* storage disabled: seed in memory */
+    }
+    if (raw) {
+      try {
+        rows = JSON.parse(raw) as T[]
+        return rows
+      } catch {
+        /* corrupt entry: reseed below */
+      }
+    }
+    rows = seed()
+    // Persist the seed right away: seeds use random ids, so a table that is only seeded again after a
+    // reload would no longer match the ids other tables saved (e.g. novedades → people).
+    persist()
+    return rows
   }
 
   return {
@@ -82,7 +94,11 @@ export function createTable<T>(name: string, seed: () => T[]) {
 export function createRecord<T>(name: string, seed: () => T) {
   const table = createTable<T>(name, () => [seed()])
   return {
-    get: (): T => table.all()[0] ?? seed(),
+    // Defaults first, so a document saved before a field was added still loads with that field.
+    get: (): T => {
+      const stored = table.all()[0]
+      return stored && typeof stored === 'object' ? { ...seed(), ...stored } : (stored ?? seed())
+    },
     set: (value: T) => table.replace([value]),
   }
 }

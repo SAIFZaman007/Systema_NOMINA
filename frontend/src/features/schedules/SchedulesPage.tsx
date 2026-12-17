@@ -107,7 +107,7 @@ export function SchedulesPage() {
   const analysis = useMemo(() => {
     const map = new Map<string, ReturnType<typeof analyzeRow>>()
     if (!data || !rulesQuery.data) return map
-    for (const id of data.employee_ids) map.set(id, analyzeRow(days, data.cells[id], shiftById, rulesQuery.data))
+    for (const id of data.employee_ids) map.set(id, analyzeRow(days, data.cells[id], shiftById, rulesQuery.data.schedule_limits))
     return map
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, rulesQuery.data, shiftById, week])

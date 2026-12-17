@@ -71,15 +71,6 @@ const en: typeof es = {
     changes: { title: 'Schedule Changes', sub: 'Approve schedule changes' },
     settings: { title: 'Settings', sub: 'System configuration' },
     users: { title: 'Users', sub: 'Create users and assign permissions' },
-    bonuses: { title: 'Bonuses', sub: 'Run a payroll simulation' },
-    reports: { title: 'Reports', sub: 'Run a payroll simulation' },
-    contracts: { title: 'Contracts', sub: 'Review and create employment contracts' },
-    vacations: { title: 'Vacations', sub: 'Review and approve vacation requests' },
-  },
-  placeholder: {
-    title: 'Module in progress',
-    text: 'This module will be available in the next delivery.',
-    back: 'Go to Shifts',
   },
   shifts: {
     title: 'Shifts',

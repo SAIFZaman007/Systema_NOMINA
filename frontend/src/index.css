@@ -34,9 +34,24 @@
   --color-tabs: #f2edf6; /* Configuración tab bar */
   --color-tab-active: #e6def6;
   --color-cell-line: #e0e0e0; /* payroll grid lines */
-  --color-status-approved: #2e7d32; /* darker than the Figma green so white text passes WCAG AA */
-  --color-status-rejected: #c62828;
-  --color-status-pending: #66666b;
+  /* Novedades approval colours (client, Dec 6 2026). Each passes WCAG AA with its text colour:
+     white on green 5.1:1, purple 8.2:1, grey 5.7:1, blue 5.8:1; dark ink on yellow 9.2:1. */
+  --color-status-green: #2e7d32;
+  --color-status-purple: #7b1fa2;
+  --color-status-grey: #66666b;
+  --color-status-yellow: #f6c32c;
+  --color-status-yellow-ink: #262626;
+  --color-status-blue: #1565c0;
+  /* Red = "NO" pill of the Novedades redesign (Dec 16 2026): white on red 5.6:1. */
+  --color-status-red: #c62828;
+  /* Novedades table (redesign): violet header with white text (7.4:1), light blue alternate rows. */
+  --color-changes-head: #5b3fd0;
+  --color-changes-row-alt: #d4e5f6;
+  /* Rol editable cells (the template's green cells), a soft tint of status-green.
+     Text stays ink (#1e1e1e on #eef6ee = 15.5:1); the focus ring uses status-green. */
+  --color-editable: #eef6ee;
+  --color-editable-hover: #e2f0e3;
+  --color-editable-line: #b9d8bb;
 }
 
 @layer base {

@@ -9,6 +9,12 @@ Systema_NOMINA/
 └── docker-compose.yml   Production stack (Coolify)
 ```
 
+**Milestone 1** delivered the project setup, the **Login** page and the **Turnos** (shifts) module.
+**Milestone 2** adds the front end of the other five designed modules: **Asignar Horarios**, **Novedades**,
+**Rol** (payroll), **Configuración** and **Usuarios**. They run on typed mock services until Milestone 3
+connects them to the API (see [Milestone 2](#milestone-2-front-end-modules)). Login and Turnos keep using the real backend.
+The sidebar lists only these six modules, the client's confirmed scope (Dec 6, 2026). Liquidaciones is not required.
+
 ## Tech stack (latest stable versions, checked on npm / PyPI / Docker Hub on 2026-11-29)
 
 | Layer | Versions |
@@ -50,10 +56,13 @@ if that e-mail does not exist yet.
 
 ```bash
 cd backend  && uv run pytest && uv run ruff check . && uv run ruff format --check .
-cd frontend && npm run lint && npm run build
+cd frontend && npm run lint && npm test && npm run build
 ```
 
 ## Deploy on Coolify
+
+Full production guide (server, fluetec.org DNS, variables, first-deploy checklist, backups, rollback):
+[DEPLOYMENT.md](DEPLOYMENT.md). Short version:
 
 Deploy the whole stack as **one Docker Compose resource** (not separate Nixpacks apps).
 
@@ -103,9 +112,9 @@ CSV columns: `name,entry_time,exit_time,entry_time_2,exit_time_2,break_minutes,h
 | Route | Module | What it does |
 | --- | --- | --- |
 | `/asignar-horarios` | Asignar Horarios | Weekly grid per local: assign shifts per day, fixed schedules, copy from a worker or the previous week, CSV template/import, publish and approve. Highlights daily/weekly hour limits and missing rest days. |
-| `/novedades` | Novedades | Differences between schedule and biometric marks: approve/reject (single or bulk), adjust hours with a reason and attachment (PDF/image, ≤ 5 MB), CSV template/import, close the period. |
-| `/rol` | Rol | Monthly payroll per local: salary, overtime 50 %/100 %, IESS 9.45 %, bonuses and deductions, totals; approve (locks the month), send payslips, mark payments/entries, payslip print (PDF) and CSV exports (plantilla, asientos, pagos, planilla IESS). |
-| `/configuracion` | Configuración | Tabs: Permisos (per-user module × action matrix), Roles de Pago, Centros de Costo (CRUD), Reglas de Horas. Editable by admins only. |
+| `/novedades` | Novedades | Differences between schedule and biometric marks (Dec 16 2026 redesign): filters Local / Mes / Semana / Día / Trabajador / Tipo novedades, row checkboxes + Acciones masivas, a ¿Aprobado? pill per row (✓ SI, ✕ NO or an empty box, coloured by status), Editar Horas (double chevron) opening Nueva Fecha/Hora Entrada and Nueva Fecha/Hora Salida under the row with a required reason, attachments (PDF/image, ≤ 5 MB), CSV template/import, close the period. |
+| `/rol` | Rol | Monthly payroll per local with every column of the client's template (PLANTILLA ROLES.xlsx › ROL DE PAGOS X SITIOS): salary, days, supplementary/extraordinary/night hours, income (sueldo, overtime, commissions, bonuses, reserve fund), IESS 9.45 % and 14 deduction columns, totals and líquido a recibir; approve (locks the month), send payslips, mark payments/entries, payslip print (PDF) and CSV exports (plantilla, asientos, pagos, planilla IESS). |
+| `/configuracion` | Configuración | Tabs (Dec 16 2026 redesign): Permisos (per-user module × action matrix); Roles de Pago (rubros: Ingreso/Egreso, ¿Aportable?, ¿Activo?, new rubro; asientos contables: rubro → cuenta contable; pagos: company account per bank; plantilla del correo de roles with drag-and-drop `[NOMBRE]` / `[MES_ROL]`; plus the M2 payroll parameters); Centros de Costo (local → centro de costo, add local / centro, cost-center CRUD); Reglas de Horas (¿Cobrar Atrasos? monto por minuto, Descuento Descanso 1 and 2, Horas Nocturnas, Suplementarias, Extraordinarias, each with its own Guardar; plus the Asignar Horarios limits). Editable by admins only. |
 | `/usuarios` | Usuarios | Search, filter by role, create/edit/delete users (Ecuadorian cédula check digit, unique e-mail), sync, CSV download. |
 
 ### Mock API layer
@@ -121,10 +130,112 @@ CSV columns: `name,entry_time,exit_time,entry_time_2,exit_time_2,break_minutes,h
 
 ### Business rules used (configurable defaults)
 
-Ecuador rules, editable in Configuración → Roles de Pago / Reglas de Horas: 8 h/day, 40 h/week, 12 h minimum rest,
-overtime ×1.5 on weekdays and ×2 on Saturday/Sunday, hourly rate = monthly salary / 240, IESS personal contribution 9.45 %.
-The night window (19:00–06:00) is stored as a rule; the night surcharge and public holidays are not calculated yet.
-These are assumptions and must be confirmed by the client's accountant before Milestone 3.
+Ecuador rules, editable in Configuración → Roles de Pago / Reglas de Horas: 8 h/day, 40 h/week, 12 h minimum rest
+(Asignar Horarios alerts), overtime ×1.5 on weekdays and ×2 on Saturday/Sunday, hourly rate = monthly salary / 240, IESS
+personal contribution 9.45 %. These are assumptions and must be confirmed by the client's accountant before Milestone 3.
+
+**Reglas de Horas (redesign).** Defaults from the design: cobrar atrasos on at $0.02 per minute; descuento descanso 1:
+4–6 h → 0.5 h, descuento descanso 2: from 8 h → 1 h; horas nocturnas off, 19:00–06:00 (×1.25); suplementarias 40–52 h a
+week (×1.5); extraordinarias from 52 h a week (×2). Only **cobrar atrasos** changes the Rol today (see below). The other
+rules are stored (and validated) but do not change the payroll formulas yet; `breakDiscount()` in
+`frontend/src/features/settings/rules.ts` is ready for the backend's effective-hours logic.
+
+**Atrasos [AK].** Calculated by backend logic, not from Novedades and not from the uploaded template (client, Dec 16
+2026): `late_deduction = late_minutes × amount_per_minute` while "¿Cobrar Atrasos?" is active, 0 otherwise, half up to
+cents (`payroll_calc.late_deduction`, mirrored by `lateDeduction` in `payroll/calc.ts`). The Rol shows the minutes in
+a new "Minutos de Atraso" column. `late_minutes` comes from the biometric marks against the assigned schedule in
+Milestone 3; the mock uses a stable demo number per employee and month (`demoLateMinutes`). The template still exports
+`atrasos` for reference, but its value is ignored on upload.
+
+**Comisiones, Préstamos IESS and Anticipo** (client, Dec 16 2026) are typed in the Rol table (green cells `commissions`
+[P], `iess_unsecured_loan` [Z], `iess_mortgage_loan` [AA], `salary_advance` [AE]) or uploaded with Cargar Plantilla
+(`comisiones`, `ptmo_quirografario`, `ptmo_hipotecario`, `anticipo_sueldo`). The Excel sheets COMISIONES, PRESTAMOS IESS
+and ANTICIPO SUELDO are not imported.
+
+**Rubros del rol.** The catalogue is seeded from the Rol columns, with ¿Aportable? matching the template (T = K + M + O +
+P + R). A rubro that is a Rol column cannot switch between Ingreso and Egreso. The flags do not change the formulas yet,
+and a new rubro gets no Rol column until the client defines how it is calculated. The accounting chart is a **demo**
+list until the client shares theirs.
+
+**Centros de Costo.** Each local maps to a cost center (Configuración). Rol still uses each person's cost center from
+Usuarios; which one wins is an open question.
+
+**Novedades status.** Each novedad has one of six statuses: the client's five colours `green`, `purple`, `grey`,
+`yellow`, `blue` plus `red` from the Novedades redesign (UI: Verde, Morado, Gris, Amarillo, Azul, Rojo). The ¿Aprobado?
+pill shows **SI** on green/purple/yellow/blue, **NO** on red and an empty box on grey (not reviewed); new and imported
+rows start as `grey` (MAKTech decision, Dec 17 2026). The module only stores the status: closing a period does not
+depend on it, and **Rol does not count any novedad** until the client defines which colours count (`COUNTED_STATUSES`
+in `frontend/src/features/payroll/service.ts`, empty for now). The CSV `estado` column holds the code; import also
+accepts the Spanish or English name. The redesign has no Estado filter, so it left the toolbar; the `estado` URL
+parameter still filters. Editar Horas stores `entry_date` too (null in older adjustments = the novedad's date); the
+entry may be one day before/after the novedad and the workday at most 24 h.
+
+### Rol de pagos data model (client's Miro "Payroll" table + Excel template)
+
+Backend: `backend/app/models/payroll.py` (`payroll_entries`, migration `0002`), `app/models/store.py` (`stores`),
+calculator `app/services/payroll_calc.py` (Decimal, half-up to cents), schemas `app/schemas/payroll.py`. The front-end
+mock (`frontend/src/features/payroll/calc.ts`) uses the same formulas. One row per employee, store and month
+(unique). Money is `numeric(12,2)`, hours `numeric(6,2)`, inputs are checked `>= 0` in the database and the API schema,
+calculated amounts are never accepted from clients. Salary and IESS rate are copied onto the row so a closed month never
+changes. Approval and audit: `is_approved`, `approved_at`, `approved_by_id`, `updated_by_id`, `updated_at`.
+Rows reference `users` (our Usuarios table plays the role of Miro "Employees") and `stores`, both `ON DELETE RESTRICT`.
+
+| Template column | Miro column | Field | Formula |
+| --- | --- | --- | --- |
+| H Salario | (not in Miro) | `base_salary` | input (from the employee) |
+| I Días trabajados | worked_days | `worked_days` | input |
+| J Horas totales | worked_hours | `worked_hours` | input |
+| L / N Suplementarias / Extraordinarias CANT | horas_suple / horas_extra | `overtime_50_hours` / `overtime_100_hours` | input |
+| (none) | horas_noctu | `night_hours` | stored only |
+| K Sueldo | sueldo | `earned_salary` | H × I / 30 |
+| M / O Valor | (not in Miro) | `overtime_50_amount` / `overtime_100_amount` | H × hours × 1.5 (or 2) / 240 |
+| P, Q, R, S | comisiones, bono_alimen, bono_eficien, otros_ingresos | `commissions`, `food_bonus`, `efficiency_bonus`, `other_income` | input |
+| T Ingresos aportables IESS | (not in Miro) | `iess_taxable_income` | K + M + O + P + R |
+| U ¿Fondos de reserva? / V | (not in Miro) | `pays_reserve_fund` / `reserve_fund` | V = T × 8.3 % if U |
+| W Total ingresos | (not in Miro) | `total_income` | T + V |
+| X % / Y IESS personal | (not in Miro) | `iess_personal_rate` / `iess_personal` | Y = T × X % |
+| Z, AA | ptmo_quiro, ptmo_hipo | `iess_unsecured_loan`, `iess_mortgage_loan` | input |
+| AB, AC | (not in Miro) | `sickness_subsidy`, `company_loan` | input |
+| AD … AM | imp_renta, anticipo_sueldo, desc_inventario, desc_caja, desc_plat, desc_multas, desc_alimen (Almuerzos), desc_atrasos, desc_consumos, otros_egresos | `income_tax`, `salary_advance`, `inventory_deduction`, `cash_deduction`, `platform_deduction`, `fines`, `meals_deduction`, `late_deduction`, `employee_purchases`, `other_deductions` | input |
+| AN Total egresos | (not in Miro) | `total_deductions` | Y + Z … AM |
+| AO Líquido a recibir | (not in Miro) | `net_pay` | W − AN |
+
+Rol template CSV (Descargar / Cargar Plantilla): `cedula,nombre,fondos_reserva,comisiones,bono_alimentacion,bono_eficiencia,
+otros_ingresos,ptmo_quirografario,ptmo_hipotecario,subsidio_enfermedad,ptmo_empresa,imp_renta,anticipo_sueldo,desc_inventario,
+desc_caja,desc_plataformas,multas,almuerzos,atrasos,consumos_empleados,otros_egresos`. Columns are matched by header, so a
+file with only some columns changes only those; `fondos_reserva` is `si`/`no`; the old `otros_descuentos` header is still accepted.
+The template keeps every amount column, including `bono_alimentacion` [Q] and `atrasos` [AK], which are not editable
+inline (see below).
+
+#### Inline editing (the template's green cells)
+
+In row 9 of the client's template the cells painted green (`FF00FF00`) are the ones HR may change by hand. Exactly
+those 16 amounts are editable in the Rol table; every other column stays read-only or calculated:
+
+| Excel | Field | Excel | Field |
+| --- | --- | --- | --- |
+| P Comisiones | `commissions` | AE Anticipo sueldos | `salary_advance` |
+| R Bono eficiencia | `efficiency_bonus` | AF Descuento inventario | `inventory_deduction` |
+| S Otros ingresos no aportables | `other_income` | AG Descuentos caja | `cash_deduction` |
+| Z Ptmo. quirografario | `iess_unsecured_loan` | AH Descuentos plataformas | `platform_deduction` |
+| AA Ptmo. hipotecarios | `iess_mortgage_loan` | AI Multas | `fines` |
+| AB Subsidio enfermedad | `sickness_subsidy` | AJ Almuerzos | `meals_deduction` |
+| AC Ptmo. empresa | `company_loan` | AL Consumos empleados | `employee_purchases` |
+| AD Imp. renta | `income_tax` | AM Otros egresos | `other_deductions` |
+
+The list lives in `EDITABLE_INPUTS` (`backend/app/models/payroll.py` and `frontend/src/features/payroll/types.ts`; tests
+keep both equal to the green cells). The cells take amounts `>= 0` with at most two decimals, up to $ 100.000,00 in the
+UI; a decimal comma or dot is accepted (`12,5`, `12.50`, `1.234,56`) and an empty cell means 0. Ambiguous input such as
+`1.234` is rejected (three decimals), never reinterpreted. While typing, T, V, W, Y, AN, AO and the totals row are
+recalculated live with the same formulas as `payroll_calc.calculate`; leaving the cell (Tab, Enter, click) saves it,
+Enter/Shift+Enter move down/up, Esc restores the saved value. Cells are read-only once the rol is approved, for users
+without manage permission, and while a sync, upload or approval is running.
+
+Milestone 3 endpoint: `PATCH /api/v1/payroll/{store_id}/{year}/{month}/entries/{employee_id}` with a JSON body holding
+only the changed fields, e.g. `{"commissions": "125.50"}`; validated by `PayrollEntryEdit` (`app/schemas/payroll.py`,
+`extra="forbid"`, at least one field, `>= 0`, two decimals), applied by `payroll_calc.apply_edit`, which refuses approved
+rows (`PayrollLockedError` → 409) and recalculates the row. It answers the recalculated rol, like `PayrollService.updateEntry`.
+No database change was needed.
 
 ### Endpoints planned for Milestone 3
 
@@ -132,18 +243,32 @@ These are assumptions and must be confirmed by the client's accountant before Mi
 | --- | --- |
 | Catálogos | `locations`, `costCenters`, `people`, `workers(locationId)` |
 | Asignar Horarios | `week`, `setCells`, `addRows`, `removeRows`, `replaceRow`, `saveFixed`, `applyFixed`, `copyFromEmployee`, `copyPreviousWeek`, `clear`, `publish`, `approve` |
-| Novedades | `list`, `all`, `setStatus`, `adjust`, `attach`, `period`, `closePeriod`, `import` |
-| Rol | `get`, `sync`, `saveAdjustments`, `approve`, `send`, `markPayments`, `markEntries` |
-| Configuración | `permissions`, `savePermissions`, `payroll`, `savePayroll`, `hourRules`, `saveHourRules`, cost-center CRUD |
+| Novedades | `list`, `all`, `setStatus`, `adjust` (body: `entry_date`, `entry_time`, `exit_date`, `exit_time`, `note`), `attach`, `period`, `closePeriod`, `import` |
+| Rol | `get`, `sync`, `saveAdjustments`, `updateEntry` (PATCH, inline edit), `approve`, `send`, `markPayments`, `markEntries` |
+| Configuración | `permissions`, `savePermissions`, `payroll`, `savePayroll`, `hourRules`, `saveHourRule(key, value)` (`PUT /settings/hour-rules/{rule}`), `payrollItems`, `createPayrollItem`, `updatePayrollItem`, `setItemAccount`, `accounts(q)`, `paymentAccounts`, `savePaymentAccount` (one per bank), `emailTemplate`, `saveEmailTemplate`, cost-center CRUD, `createLocation`, `setLocationCostCenter` |
 | Usuarios | `list`, `all`, `create`, `update`, `remove`, `sync` |
 
-The exact signatures are the `*Service` interfaces; they are the contract for the API.
+The exact signatures are the `*Service` interfaces; they are the contract for the API. Novedades `setStatus` takes
+`status` as a string enum: `green | purple | grey | yellow | blue | red`. Every rule, rubro, account, bank account and
+template is validated again server-side with the checks in `settings/rules.ts` (422 on failure).
 
 ### Open questions for the client
 
-- Novedades: the meaning of the purple, yellow and blue row colours in the design, and the final list of change types.
-- Rol: the exact payroll columns and formulas the accountant uses (the design shows them only partly).
-- Configuración: the tabs other than Permisos have no design yet; the current screens are a proposal.
-- Liquidaciones appears in the permission matrix but has no module or design.
+- Novedades: the payroll rule for each colour status (which colours count in Rol, and whether any must be resolved
+  before closing a period), and the final list of change types.
+- Rol (from the Dec 2026 Miro diagram and PLANTILLA ROLES.xlsx): Total ingresos [W] leaves out bono alimentación [Q] and
+  otros ingresos no aportables [S]; the reserve fund uses 8.3 % (law: 8.33 %); subsidio enfermedad [AB] and ptmo empresa [AC]
+  are in the Excel but not in the visible Miro table; night hours have no formula; employer provisions [AQ–AU] have no
+  formula; rounding; where base salary, IESS % and the reserve-fund flag live (Employee_labor_data is empty); the Miro
+  Stores (`foreign_id`, `store_location`), Employees (incomplete) and Schedules/Shifts tables are not modelled yet.
+- Rol: bono alimentación [Q] is read-only in the table and comes from the CSV template; should it come from a rule?
+- Atrasos: grace minutes, and which marks count (first entry only, or also the return from break).
+- Novedades: what each colour means for payroll, and whether red (NO) should block or change anything.
+- Reglas de Horas: confirm descansos, nocturnas (×1.25), suplementarias and extraordinarias should replace today's
+  weekday ×1.5 / weekend ×2 overtime rule when the backend calculates hours.
+- Rubros: how ¿Aportable? and new rubros should change the Rol formulas and columns; the company's chart of accounts.
+- Centros de Costo: does the local's cost center replace the per-person one in Usuarios?
+- The designs' sidebar still shows Reportes/Contratos and the permission matrix still shows Liquidaciones; kept as
+  scoped on Dec 6 (six modules, no Liquidaciones).
 - Asignar Horarios: the meaning of the small mark in the corner of some cells.
 

@@ -3,6 +3,8 @@
 export interface Location {
   id: string
   name: string
+  /** "Centros de Costo" tab: the cost center this local maps to (null / missing = not assigned yet). */
+  cost_center_id?: string | null
 }
 
 export interface CostCenter {

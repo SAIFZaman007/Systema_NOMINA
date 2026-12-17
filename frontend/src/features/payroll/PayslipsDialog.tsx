@@ -4,7 +4,10 @@ import { useTranslation } from 'react-i18next'
 import { Button, Dialog } from '../../components/Dialog'
 import { formatDmy } from '../../lib/dates'
 import { formatMoney } from '../../lib/format'
-import type { PayrollRow } from './types'
+import { DEDUCTION_INPUTS, type PayrollRow } from './types'
+
+/** Income lines that make up [T] in the template; lines at 0 are hidden except the salary. */
+const INCOME_LINES = ['earned_salary', 'overtime_50_amount', 'overtime_100_amount', 'commissions', 'efficiency_bonus'] as const
 
 interface Props {
   open: boolean
@@ -61,18 +64,22 @@ export function PayslipsDialog({ open, rows, periodLabel, locationName, draft, o
               <table className="w-full text-xs">
                 <caption className="pb-1 text-left font-semibold">{t('payroll.payslips.income')}</caption>
                 <tbody>
-                  <Line label={t('payroll.columns.earned_salary')} value={money(r.earned_salary)} />
-                  <Line label={t('payroll.columns.overtime_50_amount')} value={money(r.overtime_50_amount)} />
-                  <Line label={t('payroll.columns.overtime_100_amount')} value={money(r.overtime_100_amount)} />
-                  <Line label={t('payroll.columns.other_income')} value={money(r.other_income)} />
-                  <Line label={t('payroll.columns.gross_income')} value={money(r.gross_income)} strong />
+                  {INCOME_LINES.filter((k) => k === 'earned_salary' || r[k] !== 0).map((k) => (
+                    <Line key={k} label={t(`payroll.columns.${k}`)} value={money(r[k])} />
+                  ))}
+                  <Line label={t('payroll.columns.iess_taxable_income')} value={money(r.iess_taxable_income)} strong />
+                  {r.reserve_fund !== 0 && <Line label={t('payroll.columns.reserve_fund')} value={money(r.reserve_fund)} />}
+                  <Line label={t('payroll.columns.total_income')} value={money(r.total_income)} strong />
                 </tbody>
               </table>
               <table className="w-full text-xs">
                 <caption className="pb-1 text-left font-semibold">{t('payroll.payslips.deductions')}</caption>
                 <tbody>
-                  <Line label={t('payroll.columns.iess_personal')} value={money(r.iess_personal)} />
-                  <Line label={t('payroll.columns.other_deductions')} value={money(r.other_deductions)} />
+                  <Line label={`${t('payroll.columns.iess_personal')} (${r.iess_personal_rate} %)`} value={money(r.iess_personal)} />
+                  {DEDUCTION_INPUTS.filter((k) => r[k] !== 0).map((k) => (
+                    <Line key={k} label={t(`payroll.columns.${k}`)} value={money(r[k])} />
+                  ))}
+                  <Line label={t('payroll.columns.total_deductions')} value={money(r.total_deductions)} strong />
                   <Line label={t('payroll.columns.net_pay')} value={money(r.net_pay)} strong />
                 </tbody>
               </table>

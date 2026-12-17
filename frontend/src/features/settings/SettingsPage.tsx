@@ -7,7 +7,8 @@ import { Badge, PageShell } from '../../components/ui/States'
 import { useAuth } from '../auth/AuthContext'
 import { CostCentersTab } from './CostCentersTab'
 import { PermissionsTab } from './PermissionsTab'
-import { HourRulesTab, PayrollSettingsTab } from './RulesForms'
+import { HourRulesTab } from './HourRulesTab'
+import { PayrollTab } from './PayrollTab'
 
 const TABS: { id: 'permisos' | 'roles-de-pago' | 'centros-de-costo' | 'reglas-de-horas'; key: 'permissions' | 'payroll' | 'centers' | 'hours'; icon: LucideIcon }[] = [
   { id: 'permisos', key: 'permissions', icon: UserRound },
@@ -73,7 +74,7 @@ export function SettingsPage() {
         </div>
         <div role="tabpanel" id={`panel-${active.id}`} aria-labelledby={`tab-${active.id}`} tabIndex={0} className="min-h-[60dvh] px-3 py-6 focus-visible:outline-offset-[-4px] sm:px-6 sm:py-8">
           {active.key === 'permissions' && <PermissionsTab canEdit={canEdit} />}
-          {active.key === 'payroll' && <PayrollSettingsTab canEdit={canEdit} />}
+          {active.key === 'payroll' && <PayrollTab canEdit={canEdit} />}
           {active.key === 'centers' && <CostCentersTab canEdit={canEdit} />}
           {active.key === 'hours' && <HourRulesTab canEdit={canEdit} />}
         </div>

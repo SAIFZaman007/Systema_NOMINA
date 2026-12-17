@@ -3,6 +3,7 @@ import { conflict, createTable, delay, invalid, notFound, paginate, seeded, uid,
 import { locationsTable, peopleTable } from '../catalog/mockDb'
 import {
   CHANGE_TYPES,
+  DEFAULT_CHANGE_STATUS,
   type AdjustInput,
   type Attachment,
   type ChangeFilters,
@@ -20,6 +21,8 @@ export interface ChangeImportRow {
   bio_exit_date: string | null
   bio_exit_time: string | null
   assigned: string
+  /** Optional: when given it sets the status; otherwise new rows get the default and existing rows keep theirs. */
+  status?: ChangeStatus
 }
 
 /**
@@ -61,7 +64,7 @@ function seedMonth(rnd: () => number, locationId: string, year: number, month: n
     const late = 8 * 60 + 5 + Math.floor(rnd() * 50)
     const entry = type === 'absence' ? null : night ? '19:02' : type === 'late' ? `0${Math.floor(late / 60)}:${String(late % 60).padStart(2, '0')}` : '07:5' + Math.floor(rnd() * 10)
     const exit = type === 'absence' || type === 'missing_mark' ? null : night ? '03:05' : type === 'early_exit' ? '15:10' : type === 'overtime' ? '19:30' : '16:0' + Math.floor(rnd() * 10)
-    const roll = rnd()
+    rnd() // keeps the seeded sequence (and so the demo rows) identical to Milestone 2
     rows.push({
       id: uid(),
       location_id: locationId,
@@ -75,7 +78,7 @@ function seedMonth(rnd: () => number, locationId: string, year: number, month: n
       type,
       reason: REASONS[type][Math.floor(rnd() * REASONS[type].length)]!,
       attachment: rnd() < 0.35 ? { name: `respaldo-${day}.pdf`, size: 120_000, uploaded_at: new Date().toISOString() } : null,
-      status: roll < 0.5 ? 'pending' : roll < 0.85 ? 'approved' : 'rejected',
+      status: DEFAULT_CHANGE_STATUS,
       adjustment: null,
       decided_at: null,
     })
@@ -83,7 +86,9 @@ function seedMonth(rnd: () => number, locationId: string, year: number, month: n
   return rows
 }
 
-export const changesTable = createTable<ScheduleChange>('schedule-changes', () => {
+// "-v2": Milestone 2 stored pending/approved/rejected. A new key reseeds the demo novedades with the
+// colour statuses instead of carrying statuses that no longer exist.
+export const changesTable = createTable<ScheduleChange>('schedule-changes-v2', () => {
   const rnd = seeded(77)
   const now = new Date()
   const months = [-1, 0, 1].map((offset) => new Date(now.getFullYear(), now.getMonth() + offset, 1))
@@ -104,7 +109,8 @@ function filtered(filters: ChangeFilters) {
         (!weekSet || weekSet.has(c.date)) &&
         (!filters.day || c.date === filters.day) &&
         (!filters.employee_id || c.employee_id === filters.employee_id) &&
-        (!filters.type || c.type === filters.type),
+        (!filters.type || c.type === filters.type) &&
+        (!filters.status || c.status === filters.status),
     )
     .sort((a, b) => a.date.localeCompare(b.date) || a.employee_id.localeCompare(b.employee_id))
 }
@@ -134,7 +140,7 @@ export const changesService: ChangesService = {
     const rows = changesTable.all()
     rows.filter((c) => set.has(c.id)).forEach(assertOpen)
     const now = new Date().toISOString()
-    changesTable.replace(rows.map((c) => (set.has(c.id) ? { ...c, status, decided_at: status === 'pending' ? null : now } : c)))
+    changesTable.replace(rows.map((c) => (set.has(c.id) ? { ...c, status, decided_at: now } : c)))
     return { updated: set.size }
   },
   async adjust(id, input, by) {
@@ -145,10 +151,8 @@ export const changesService: ChangesService = {
     if (!input.note.trim()) throw invalid('Indica el motivo del ajuste.')
     const updated: ScheduleChange = {
       ...change,
+      // The status is kept: no colour has a defined meaning yet, so a correction does not change it.
       adjustment: { ...input, note: input.note.trim(), adjusted_at: new Date().toISOString(), adjusted_by: by },
-      // A corrected mark has to be reviewed again.
-      status: 'pending',
-      decided_at: null,
     }
     changesTable.update((rows) => rows.map((c) => (c.id === id ? updated : c)))
     return updated
@@ -171,8 +175,8 @@ export const changesService: ChangesService = {
   },
   async closePeriod(locationId, month) {
     await delay()
-    const pending = changesTable.all().filter((c) => c.location_id === locationId && c.date.startsWith(month) && c.status === 'pending').length
-    if (pending) throw conflict(`Hay ${pending} novedades pendientes. Apruébalas o recházalas antes de cerrar el período.`)
+    // No colour means "pending" yet, so closing does not depend on the statuses. Add a rule here once the
+    // client defines which colours must be resolved before a period can close.
     const period: Period = { location_id: locationId, month, closed_at: new Date().toISOString() }
     periodsTable.update((rows) => [...rows.filter((p) => !(p.location_id === locationId && p.month === month)), period])
     return period
@@ -197,7 +201,7 @@ export const changesService: ChangesService = {
         assigned: row.assigned,
       }
       if (existing) {
-        Object.assign(existing, values)
+        Object.assign(existing, values, row.status && row.status !== existing.status ? { status: row.status, decided_at: new Date().toISOString() } : {})
         updated++
       } else {
         all.push({
@@ -208,7 +212,7 @@ export const changesService: ChangesService = {
           workday: row.assigned.includes('/') ? 'mixed' : 'day',
           type: row.type,
           attachment: null,
-          status: 'pending',
+          status: row.status ?? DEFAULT_CHANGE_STATUS,
           adjustment: null,
           decided_at: null,
           ...values,

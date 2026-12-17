@@ -49,7 +49,7 @@ export function analyzeRow(
   days: string[],
   row: Record<string, { shift_id: string | null; day_off: boolean }> | undefined,
   shifts: Map<string, Shift>,
-  rules: HourRules,
+  rules: HourRules['schedule_limits'],
 ): RowAnalysis {
   const result: RowAnalysis = { minutes: 0, overWeekly: false, issues: {} }
   let previousEnd: number | null = null

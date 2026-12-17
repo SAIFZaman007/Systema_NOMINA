@@ -70,15 +70,6 @@ const es = {
     changes: { title: 'Novedades', sub: 'Aprueba los cambios en los horarios' },
     settings: { title: 'Configuración', sub: 'Configuraciones del sistema' },
     users: { title: 'Usuarios', sub: 'Crea y asigna permisos' },
-    bonuses: { title: 'Bonificaciones', sub: 'Genera una simulación de rol' },
-    reports: { title: 'Reportes', sub: 'Genera una simulación de rol' },
-    contracts: { title: 'Contratos', sub: 'Revisa y genera nuevos contratos laborales' },
-    vacations: { title: 'Vacaciones', sub: 'Revisa y aprueba las solicitudes de vacaciones' },
-  },
-  placeholder: {
-    title: 'Módulo en desarrollo',
-    text: 'Este módulo estará disponible en la próxima entrega.',
-    back: 'Ir a Turnos',
   },
   shifts: {
     title: 'Turnos',
