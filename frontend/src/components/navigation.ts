@@ -1,12 +1,12 @@
-import { Bell, CircleCheck, PanelsTopLeft, User, Watch, Wrench, type LucideIcon } from 'lucide-react'
+import { Bell, CircleCheck, FileText, PanelsTopLeft, User, Watch, Wrench, Zap, type LucideIcon } from 'lucide-react'
 
 export interface NavItem {
   to: string
-  key: 'schedules' | 'shifts' | 'payroll' | 'changes' | 'settings' | 'users'
+  key: 'schedules' | 'shifts' | 'payroll' | 'changes' | 'settings' | 'users' | 'reports' | 'contracts'
   icon: LucideIcon
 }
 
-/** Order and icons follow the Figma sidebar. Only the six modules in the client's scope are listed. */
+/** Order and icons follow the Figma sidebar. Reportes and Contratos are placeholders until their designs arrive. */
 export const PRIMARY_NAV: NavItem[] = [
   { to: '/asignar-horarios', key: 'schedules', icon: CircleCheck },
   { to: '/turnos', key: 'shifts', icon: Watch },
@@ -17,4 +17,6 @@ export const PRIMARY_NAV: NavItem[] = [
 export const SECONDARY_NAV: NavItem[] = [
   { to: '/configuracion', key: 'settings', icon: Wrench },
   { to: '/usuarios', key: 'users', icon: User },
+  { to: '/reportes', key: 'reports', icon: Zap },
+  { to: '/contratos', key: 'contracts', icon: FileText },
 ]

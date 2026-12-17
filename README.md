@@ -13,7 +13,8 @@ Systema_NOMINA/
 **Milestone 2** adds the front end of the other five designed modules: **Asignar Horarios**, **Novedades**,
 **Rol** (payroll), **Configuración** and **Usuarios**. They run on typed mock services until Milestone 3
 connects them to the API (see [Milestone 2](#milestone-2-front-end-modules)). Login and Turnos keep using the real backend.
-The sidebar lists only these six modules, the client's confirmed scope (Dec 6, 2026). Liquidaciones is not required.
+The sidebar lists these six modules plus **Reportes** and **Contratos** under Usuarios (re-added Dec 17, 2026, as in the
+Figma sidebar). Those two open a "Próximamente" placeholder until they are designed and scoped. Liquidaciones is not required.
 
 ## Tech stack (latest stable versions, checked on npm / PyPI / Docker Hub on 2026-11-29)
 
@@ -268,7 +269,7 @@ template is validated again server-side with the checks in `settings/rules.ts` (
   weekday ×1.5 / weekend ×2 overtime rule when the backend calculates hours.
 - Rubros: how ¿Aportable? and new rubros should change the Rol formulas and columns; the company's chart of accounts.
 - Centros de Costo: does the local's cost center replace the per-person one in Usuarios?
-- The designs' sidebar still shows Reportes/Contratos and the permission matrix still shows Liquidaciones; kept as
-  scoped on Dec 6 (six modules, no Liquidaciones).
+- Reportes and Contratos are placeholders: what each should do. Bonificaciones and Vacaciones (in some Figma frames) are
+  not in the sidebar. The permission matrix still shows Liquidaciones in the designs; kept out as scoped on Dec 6.
 - Asignar Horarios: the meaning of the small mark in the corner of some cells.
 
