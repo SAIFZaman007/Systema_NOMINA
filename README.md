@@ -13,7 +13,8 @@ Systema_NOMINA/
 **Milestone 2** adds the front end of the other five designed modules: **Asignar Horarios**, **Novedades**,
 **Rol** (payroll), **Configuración** and **Usuarios**. They run on typed mock services until Milestone 3
 connects them to the API (see [Milestone 2](#milestone-2-front-end-modules)). Login and Turnos keep using the real backend.
-The sidebar lists only these six modules, the client's confirmed scope (Dec 6, 2026). Liquidaciones is not required.
+The sidebar lists these six modules plus **Reportes** and **Contratos** under Usuarios (re-added Dec 17, 2026, as in the
+Figma sidebar). Those two open a "Próximamente" placeholder until they are designed and scoped. Liquidaciones is not required.
 
 ## Tech stack (latest stable versions, checked on npm / PyPI / Docker Hub on 2026-11-29)
 
@@ -112,7 +113,7 @@ CSV columns: `name,entry_time,exit_time,entry_time_2,exit_time_2,break_minutes,h
 | Route | Module | What it does |
 | --- | --- | --- |
 | `/asignar-horarios` | Asignar Horarios | Weekly grid per local: assign shifts per day, fixed schedules, copy from a worker or the previous week, CSV template/import, publish and approve. Highlights daily/weekly hour limits and missing rest days. |
-| `/novedades` | Novedades | Differences between schedule and biometric marks (Dec 16 2026 redesign): filters Local / Mes / Semana / Día / Trabajador / Tipo novedades, row checkboxes + Acciones masivas, a ¿Aprobado? pill per row (✓ SI, ✕ NO or an empty box, coloured by status), Editar Horas (double chevron) opening Nueva Fecha/Hora Entrada and Nueva Fecha/Hora Salida under the row with a required reason, attachments (PDF/image, ≤ 5 MB), CSV template/import, close the period. |
+| `/novedades` | Novedades | Differences between schedule and biometric marks (Dec 16 2026 redesign): filters Local / Mes / Semana / Día / Trabajador / Tipo novedades, row checkboxes + Acciones masivas, a ¿Aprobado? pill per row (✓ SI, ✕ NO or an empty box, coloured by status), Editar Horas (double chevron) opening the Editar Horas popup (kept at the client's request, Dec 17 2026) with Nueva Fecha/Hora Entrada, Nueva Fecha/Hora Salida and a required reason, attachments (PDF/image, ≤ 5 MB), CSV template/import, close the period. |
 | `/rol` | Rol | Monthly payroll per local with every column of the client's template (PLANTILLA ROLES.xlsx › ROL DE PAGOS X SITIOS): salary, days, supplementary/extraordinary/night hours, income (sueldo, overtime, commissions, bonuses, reserve fund), IESS 9.45 % and 14 deduction columns, totals and líquido a recibir; approve (locks the month), send payslips, mark payments/entries, payslip print (PDF) and CSV exports (plantilla, asientos, pagos, planilla IESS). |
 | `/configuracion` | Configuración | Tabs (Dec 16 2026 redesign): Permisos (per-user module × action matrix); Roles de Pago (rubros: Ingreso/Egreso, ¿Aportable?, ¿Activo?, new rubro; asientos contables: rubro → cuenta contable; pagos: company account per bank; plantilla del correo de roles with drag-and-drop `[NOMBRE]` / `[MES_ROL]`; plus the M2 payroll parameters); Centros de Costo (local → centro de costo, add local / centro, cost-center CRUD); Reglas de Horas (¿Cobrar Atrasos? monto por minuto, Descuento Descanso 1 and 2, Horas Nocturnas, Suplementarias, Extraordinarias, each with its own Guardar; plus the Asignar Horarios limits). Editable by admins only. |
 | `/usuarios` | Usuarios | Search, filter by role, create/edit/delete users (Ecuadorian cédula check digit, unique e-mail), sync, CSV download. |
@@ -268,7 +269,7 @@ template is validated again server-side with the checks in `settings/rules.ts` (
   weekday ×1.5 / weekend ×2 overtime rule when the backend calculates hours.
 - Rubros: how ¿Aportable? and new rubros should change the Rol formulas and columns; the company's chart of accounts.
 - Centros de Costo: does the local's cost center replace the per-person one in Usuarios?
-- The designs' sidebar still shows Reportes/Contratos and the permission matrix still shows Liquidaciones; kept as
-  scoped on Dec 6 (six modules, no Liquidaciones).
+- Reportes and Contratos are placeholders: what each should do. Bonificaciones and Vacaciones (in some Figma frames) are
+  not in the sidebar. The permission matrix still shows Liquidaciones in the designs; kept out as scoped on Dec 6.
 - Asignar Horarios: the meaning of the small mark in the corner of some cells.
 

@@ -1,5 +1,5 @@
 import { ChevronsRight, Disc3, Download, Paperclip, PencilLine, Upload } from 'lucide-react'
-import { Fragment, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 
@@ -18,7 +18,7 @@ import { normalizeTime } from '../../lib/time'
 import { useAuth } from '../auth/AuthContext'
 import { useLocations, usePeople, useWorkers } from '../catalog/api'
 import { fullName } from '../catalog/types'
-import { AdjustHoursPanel } from './AdjustHoursPanel'
+import { AdjustHoursDialog } from './AdjustHoursDialog'
 import { changesService, useAdjustHours, useAttach, useChanges, useClosePeriod, useImportChanges, usePeriod, useSetStatus } from './api'
 import { ApprovalButton, useStatusLabel } from './ApprovalButton'
 import type { ChangeImportRow } from './service'
@@ -81,7 +81,7 @@ export function ChangesPage() {
 
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [bulk, setBulk] = useState<ChangeStatus | null>(null)
-  // Id of the row whose "Editar Horas" panel is open (one at a time).
+  // Id of the row whose "Editar Horas" popup is open.
   const [editing, setEditing] = useState<string | null>(null)
   const [closing, setClosing] = useState(false)
   const [downloading, setDownloading] = useState(false)
@@ -102,6 +102,7 @@ export function ChangesPage() {
   const [year, month] = filters.month.split('-').map(Number) as [number, number]
   const weeks = weeksOfMonth(year, month)
   const days = (filters.week ? weekDays(filters.week).filter((d) => d.startsWith(filters.month)) : Array.from({ length: daysInMonth(year, month) }, (_, i) => `${filters.month}-${pad(i + 1)}`))
+  const editingChange = items.find((c) => c.id === editing) ?? null
   const allSelected = items.length > 0 && items.every((c) => selected.has(c.id))
 
   const changeStatus = (ids: string[], status: ChangeStatus, onDone?: () => void) =>
@@ -265,108 +266,78 @@ export function ChangesPage() {
                 const adj = c.adjustment
                 const open = editing === c.id
                 return (
-                  <Fragment key={c.id}>
-                    <tr aria-selected={selected.has(c.id)} className={index % 2 ? '[&>td:not(:first-child)]:bg-changes-row-alt' : '[&>td:not(:first-child)]:bg-white'}>
-                      <td className="px-1 text-center">
-                        <Checkbox
-                          label={t('changes.selectRow', { name, date: formatDmy(c.date) })}
-                          hideLabel
-                          checked={selected.has(c.id)}
-                          onChange={(e) =>
-                            setSelected((prev) => {
-                              const next = new Set(prev)
-                              if (e.target.checked) next.add(c.id)
-                              else next.delete(c.id)
-                              return next
-                            })
-                          }
-                        />
-                      </td>
-                      <td className={`${cell} whitespace-nowrap tabular-nums`}>{formatDmy(c.date)}</td>
-                      <td className={cell}>{t(`changes.workdays.${c.workday}`)}</td>
-                      <td className={`${cell} font-medium`}>{name}</td>
-                      <td className={`${cell} tabular-nums`}>
-                        {adj ? <Adjusted original={c.bio_entry_time} value={adj.entry_time} day={adj.entry_date && adj.entry_date !== c.date ? formatDmy(adj.entry_date).slice(0, 5) : null} /> : (c.bio_entry_time ?? '—')}
-                      </td>
-                      <td className={`${cell} whitespace-nowrap tabular-nums`}>{formatDmy((adj ? adj.exit_date : c.bio_exit_date) ?? '') || '—'}</td>
-                      <td className={`${cell} tabular-nums`}>
-                        {adj ? <Adjusted original={c.bio_exit_time} value={adj.exit_time} /> : (c.bio_exit_time ?? '—')}
-                      </td>
-                      <td className={`${cell} whitespace-nowrap tabular-nums`}>{c.assigned}</td>
-                      <td className={cell}>
-                        <span className="block font-medium">{t(`changes.types.${c.type}`)}</span>
-                        <span className="block text-[11px] text-ink/60">{c.reason}</span>
-                      </td>
-                      <td className={cell}>
-                        {c.attachment ? (
-                          <span className="inline-flex max-w-[130px] items-center gap-1 truncate text-[11px] text-icon" title={c.attachment.name}>
-                            <Paperclip aria-hidden className="size-3.5 shrink-0" />
-                            <span className="truncate">{c.attachment.name}</span>
-                          </span>
-                        ) : canManage && !closed ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              attachFor.current = c.id
-                              attachInput.current?.click()
-                            }}
-                            disabled={attach.isPending && attach.variables?.id === c.id}
-                            className="inline-flex items-center gap-1 rounded px-1 text-[11px] text-ink/70 underline decoration-dotted hover:text-icon"
-                          >
-                            {attach.isPending && attach.variables?.id === c.id ? <Spinner className="size-3" /> : <Paperclip aria-hidden className="size-3.5" />}
-                            {t('changes.attach')}
-                          </button>
-                        ) : (
-                          <span className="text-ink/40">—</span>
-                        )}
-                      </td>
-                      <td className={`${cell} text-center`}>
-                        <ApprovalButton status={c.status} label={`${name} ${formatDmy(c.date)}`} disabled={readOnly || setStatus.isPending} onChange={(s) => changeStatus([c.id], s)} />
-                      </td>
-                      <td className={`${cell} text-center`}>
+                  <tr key={c.id} aria-selected={selected.has(c.id)} className={index % 2 ? '[&>td:not(:first-child)]:bg-changes-row-alt' : '[&>td:not(:first-child)]:bg-white'}>
+                    <td className="px-1 text-center">
+                      <Checkbox
+                        label={t('changes.selectRow', { name, date: formatDmy(c.date) })}
+                        hideLabel
+                        checked={selected.has(c.id)}
+                        onChange={(e) =>
+                          setSelected((prev) => {
+                            const next = new Set(prev)
+                            if (e.target.checked) next.add(c.id)
+                            else next.delete(c.id)
+                            return next
+                          })
+                        }
+                      />
+                    </td>
+                    <td className={`${cell} whitespace-nowrap tabular-nums`}>{formatDmy(c.date)}</td>
+                    <td className={cell}>{t(`changes.workdays.${c.workday}`)}</td>
+                    <td className={`${cell} font-medium`}>{name}</td>
+                    <td className={`${cell} tabular-nums`}>
+                      {adj ? <Adjusted original={c.bio_entry_time} value={adj.entry_time} day={adj.entry_date && adj.entry_date !== c.date ? formatDmy(adj.entry_date).slice(0, 5) : null} /> : (c.bio_entry_time ?? '—')}
+                    </td>
+                    <td className={`${cell} whitespace-nowrap tabular-nums`}>{formatDmy((adj ? adj.exit_date : c.bio_exit_date) ?? '') || '—'}</td>
+                    <td className={`${cell} tabular-nums`}>
+                      {adj ? <Adjusted original={c.bio_exit_time} value={adj.exit_time} /> : (c.bio_exit_time ?? '—')}
+                    </td>
+                    <td className={`${cell} whitespace-nowrap tabular-nums`}>{c.assigned}</td>
+                    <td className={cell}>
+                      <span className="block font-medium">{t(`changes.types.${c.type}`)}</span>
+                      <span className="block text-[11px] text-ink/60">{c.reason}</span>
+                    </td>
+                    <td className={cell}>
+                      {c.attachment ? (
+                        <span className="inline-flex max-w-[130px] items-center gap-1 truncate text-[11px] text-icon" title={c.attachment.name}>
+                          <Paperclip aria-hidden className="size-3.5 shrink-0" />
+                          <span className="truncate">{c.attachment.name}</span>
+                        </span>
+                      ) : canManage && !closed ? (
                         <button
                           type="button"
-                          onClick={() => setEditing(open ? null : c.id)}
-                          disabled={readOnly}
-                          aria-expanded={open}
-                          aria-controls={`adjust-${c.id}`}
-                          aria-label={t('changes.adjust.open', { name, date: formatDmy(c.date) })}
-                          title={adj ? t('changes.adjust.edited') : t('changes.columns.edit')}
-                          className={`relative mx-auto grid size-7 place-items-center rounded-full bg-status-yellow text-status-yellow-ink shadow-xs transition hover:brightness-95 disabled:opacity-35 ${open ? 'ring-2 ring-icon ring-offset-1' : ''}`}
+                          onClick={() => {
+                            attachFor.current = c.id
+                            attachInput.current?.click()
+                          }}
+                          disabled={attach.isPending && attach.variables?.id === c.id}
+                          className="inline-flex items-center gap-1 rounded px-1 text-[11px] text-ink/70 underline decoration-dotted hover:text-icon"
                         >
-                          <ChevronsRight aria-hidden className={`size-5 transition-transform ${open ? 'rotate-90' : ''}`} strokeWidth={2.75} />
-                          {adj && <PencilLine aria-hidden className="absolute -top-1 -right-1 size-3.5 rounded-full bg-white p-px text-accent" />}
+                          {attach.isPending && attach.variables?.id === c.id ? <Spinner className="size-3" /> : <Paperclip aria-hidden className="size-3.5" />}
+                          {t('changes.attach')}
                         </button>
-                      </td>
-                    </tr>
-                    {open && (
-                      <tr id={`adjust-${c.id}`}>
-                        <td />
-                        <td colSpan={11} className="bg-black/[.03] px-2 py-2">
-                          <div className="ml-auto max-w-[760px]">
-                            <AdjustHoursPanel
-                              change={c}
-                              workerName={name}
-                              busy={adjust.isPending}
-                              onClose={() => setEditing(null)}
-                              onSave={(input) =>
-                                adjust.mutate(
-                                  { id: c.id, input, by: user?.full_name ?? '' },
-                                  {
-                                    onSuccess: () => {
-                                      setEditing(null)
-                                      toast('success', t('changes.adjust.saved'))
-                                    },
-                                    onError: fail,
-                                  },
-                                )
-                              }
-                            />
-                          </div>
-                        </td>
-                      </tr>
-                    )}
-                  </Fragment>
+                      ) : (
+                        <span className="text-ink/40">—</span>
+                      )}
+                    </td>
+                    <td className={`${cell} text-center`}>
+                      <ApprovalButton status={c.status} label={`${name} ${formatDmy(c.date)}`} disabled={readOnly || setStatus.isPending} onChange={(s) => changeStatus([c.id], s)} />
+                    </td>
+                    <td className={`${cell} text-center`}>
+                      <button
+                        type="button"
+                        onClick={() => setEditing(c.id)}
+                        disabled={readOnly}
+                        aria-haspopup="dialog"
+                        aria-label={t('changes.adjust.open', { name, date: formatDmy(c.date) })}
+                        title={adj ? t('changes.adjust.edited') : t('changes.columns.edit')}
+                        className={`relative mx-auto grid size-7 place-items-center rounded-full bg-status-yellow text-status-yellow-ink shadow-xs transition hover:brightness-95 disabled:opacity-35 ${open ? 'ring-2 ring-icon ring-offset-1' : ''}`}
+                      >
+                        <ChevronsRight aria-hidden className="size-5" strokeWidth={2.75} />
+                        {adj && <PencilLine aria-hidden className="absolute -top-1 -right-1 size-3.5 rounded-full bg-white p-px text-accent" />}
+                      </button>
+                    </td>
+                  </tr>
                 )
               })}
             </tbody>
@@ -376,6 +347,25 @@ export function ChangesPage() {
 
       {list.data && list.data.pages > 1 && <Pagination page={list.data.page} pages={list.data.pages} onChange={(p) => set({ page: String(p) })} />}
 
+      <AdjustHoursDialog
+        change={editingChange}
+        workerName={editingChange ? nameOf(editingChange.employee_id) : ''}
+        busy={adjust.isPending}
+        onClose={() => setEditing(null)}
+        onSave={(input) =>
+          editingChange &&
+          adjust.mutate(
+            { id: editingChange.id, input, by: user?.full_name ?? '' },
+            {
+              onSuccess: () => {
+                setEditing(null)
+                toast('success', t('changes.adjust.saved'))
+              },
+              onError: fail,
+            },
+          )
+        }
+      />
       <input
         ref={attachInput}
         type="file"

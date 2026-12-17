@@ -51,6 +51,7 @@ const changes: typeof changesEs = {
     open: 'Edit hours of {{name}} on {{date}}',
     note: 'Reason for the adjustment',
     noteHint: 'Recorded for audit purposes.',
+    bioMarks: 'Bio marks',
     columns: { entry_date: 'New Entry Date', entry_time: 'New Entry Time', exit_date: 'New Exit Date', exit_time: 'New Exit Time' },
     errors: {
       invalidTime: 'Invalid time (HH:MM).',

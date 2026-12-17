@@ -49,6 +49,7 @@ const changes = {
     open: 'Editar horas de {{name}} del {{date}}',
     note: 'Motivo del ajuste',
     noteHint: 'Queda registrado para auditoría.',
+    bioMarks: 'Marcas Bio',
     columns: { entry_date: 'Nueva Fecha Entrada', entry_time: 'Nueva Hora Entrada', exit_date: 'Nueva Fecha Salida', exit_time: 'Nueva Hora Salida' },
     errors: {
       invalidTime: 'Hora no válida (HH:MM).',

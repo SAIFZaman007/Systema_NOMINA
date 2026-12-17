@@ -41,7 +41,7 @@ export function SettingsPage() {
         </div>
       </div>
       <section className="overflow-hidden rounded-xl bg-panel">
-        <div role="tablist" aria-label={t('nav.settings.title')} className="flex gap-1 overflow-x-auto bg-tabs px-3 py-2 sm:justify-center sm:gap-4">
+        <div role="tablist" aria-label={t('nav.settings.title')} className="grid grid-cols-2 gap-1 bg-tabs px-2 py-2 sm:flex sm:justify-center sm:gap-4 sm:px-3">
           {TABS.map((tab, i) => {
             const Icon = tab.icon
             const selected = tab.id === active.id
@@ -64,7 +64,7 @@ export function SettingsPage() {
                   if (e.key === 'Home') select(0)
                   if (e.key === 'End') select(TABS.length - 1)
                 }}
-                className={`inline-flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-[13px] whitespace-nowrap text-ink transition-colors ${selected ? 'bg-tab-active font-medium' : 'hover:bg-white/60'}`}
+                className={`inline-flex min-w-0 shrink-0 items-center justify-center gap-1.5 rounded-full px-2.5 py-2 text-[12px] whitespace-nowrap text-ink sm:gap-2 sm:px-4 sm:text-[13px] transition-colors ${selected ? 'bg-tab-active font-medium' : 'hover:bg-white/60'}`}
               >
                 <Icon aria-hidden className="size-4" />
                 {t(`settings.tabs.${tab.key}`)}
