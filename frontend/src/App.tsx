@@ -5,7 +5,6 @@ import { RouterProvider } from 'react-router/dom'
 
 import { AppLayout } from './components/AppLayout'
 import { PRIMARY_NAV, SECONDARY_NAV, type NavItem } from './components/navigation'
-import { placeholderModule } from './components/PlaceholderPage'
 import { ToastProvider } from './components/Toast'
 import { ApiError } from './lib/api'
 import { AuthProvider } from './features/auth/AuthContext'
@@ -21,7 +20,7 @@ const queryClient = new QueryClient({
   },
 })
 
-/** One code-split page per sidebar entry; Reportes and Contratos show a "Próximamente" placeholder. */
+/** One code-split page per sidebar entry. */
 const MODULES: Record<NavItem['key'], () => Promise<{ Component: ComponentType }>> = {
   shifts: () => import('./features/shifts/TurnosPage').then((m) => ({ Component: m.TurnosPage })),
   schedules: () => import('./features/schedules/SchedulesPage').then((m) => ({ Component: m.SchedulesPage })),
@@ -29,8 +28,6 @@ const MODULES: Record<NavItem['key'], () => Promise<{ Component: ComponentType }
   settings: () => import('./features/settings/SettingsPage').then((m) => ({ Component: m.SettingsPage })),
   users: () => import('./features/users/UsersPage').then((m) => ({ Component: m.UsersPage })),
   changes: () => import('./features/changes/ChangesPage').then((m) => ({ Component: m.ChangesPage })),
-  reports: placeholderModule('reports'),
-  contracts: placeholderModule('contracts'),
 }
 
 const NAV = [...PRIMARY_NAV, ...SECONDARY_NAV]
