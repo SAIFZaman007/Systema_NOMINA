@@ -30,6 +30,7 @@ def template_row(**overrides) -> PayrollInput:
         "overtime_100_hours": D(5),
         "commissions": ZERO,
         "efficiency_bonus": ZERO,
+        "other_income": ZERO,
         "pays_reserve_fund": True,
         "iess_personal_rate": D("9.45"),
         "deductions": (D("5.42"),),  # DESCUENTO INVENTARIO
@@ -146,15 +147,28 @@ def test_edit_recalculates_totals():
     assert entry.net_pay == D("343.22")
     edit = PayrollEntryEdit.model_validate({"commissions": "10", "efficiency_bonus": "5.5", "other_income": "7"})
     apply_edit(entry, edit.changes())
-    # T = 352.70 + 10 + 5.50 = 368.20; V = 30.56 (368.20 * 8.3 % = 30.5606); W = 398.76
+    # T = 352.70 + 10 + 5.50 = 368.20; V = 30.56 (368.20 * 8.3 % = 30.5606); W = 368.20 + 30.56 + 7 = 405.76
     assert entry.iess_taxable_income == D("368.20")
     assert entry.reserve_fund == D("30.56")
-    assert entry.total_income == D("398.76")
-    assert entry.other_income == D("7.00")  # S is stored but stays out of T and W, as in the template
+    assert entry.total_income == D("405.76")
     # Y = 368.20 * 9.45 % = 34.7949 -> 34.79; AN = 34.79 + 5.42
     assert entry.iess_personal == D("34.79")
     assert entry.total_deductions == D("40.21")
-    assert entry.net_pay == D("358.55")
+    assert entry.net_pay == D("365.55")
+
+
+def test_other_income_adds_to_total_income_but_not_to_the_iess_base():
+    # Client, Dec 22 2026: "Otros ingresos no aportables" [S] is part of Total Ingresos [W], not of T.
+    before, after = make_entry(), make_entry()
+    apply_edit(after, PayrollEntryEdit(other_income=D("100")).changes())
+    assert after.total_income == before.total_income + 100
+    assert after.net_pay == before.net_pay + 100
+    for field in ("iess_taxable_income", "reserve_fund", "iess_personal", "total_deductions"):
+        assert getattr(after, field) == getattr(before, field)
+
+
+def test_food_bonus_stays_out_of_total_income():
+    assert make_entry(food_bonus=D("50")).total_income == make_entry().total_income
 
 
 def test_edit_deductions_change_only_egresos_and_net():

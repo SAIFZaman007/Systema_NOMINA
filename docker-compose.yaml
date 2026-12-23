@@ -40,6 +40,8 @@ services:
       FIRST_ADMIN_EMAIL: ${FIRST_ADMIN_EMAIL:-}
       FIRST_ADMIN_PASSWORD: ${FIRST_ADMIN_PASSWORD:-}
       CLOUDINARY_URL: ${CLOUDINARY_URL:-}
+      # Only when the site is served from another origin (static site); empty = same origin, no CORS.
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
       WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
     logging:
       driver: json-file

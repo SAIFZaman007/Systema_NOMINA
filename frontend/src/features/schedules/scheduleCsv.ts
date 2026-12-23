@@ -4,9 +4,12 @@ import { fullName, type Person } from '../catalog/types'
 import type { Shift } from '../shifts/api'
 import type { CellChange, ScheduleWeek } from './types'
 
-export const DAY_OFF_TOKEN = 'DESCANSO'
+/** Day-off value in the CSV template, same word as the grid ("LIBRE"). */
+export const DAY_OFF_TOKEN = 'LIBRE'
+/** Accepted on import too: files downloaded before the label changed from "Descanso" to "LIBRE". */
+const DAY_OFF_TOKENS = new Set([DAY_OFF_TOKEN, 'DESCANSO'].map(normalize))
 
-/** Template = current week: one row per worker, one column per day, value = shift name or DESCANSO. */
+/** Template = current week: one row per worker, one column per day, value = shift name or LIBRE. */
 export function scheduleToCsvRows(week: ScheduleWeek, people: Map<string, Person>, shifts: Map<string, Shift>, dayNames: string[]) {
   const days = weekDays(week.week_start)
   const header = ['cedula', 'trabajador', ...days.map((d, i) => `${dayNames[i]} ${formatDmy(d)}`)]
@@ -45,7 +48,7 @@ export function csvToChanges(table: string[][], week: ScheduleWeek, people: Pers
     days.forEach((date, i) => {
       const raw = (row[i + 2] ?? '').trim()
       if (!raw) return changes.push({ employee_id: person.id, date, value: null })
-      if (normalize(raw) === normalize(DAY_OFF_TOKEN)) return changes.push({ employee_id: person.id, date, value: { shift_id: null, day_off: true } })
+      if (DAY_OFF_TOKENS.has(normalize(raw))) return changes.push({ employee_id: person.id, date, value: { shift_id: null, day_off: true } })
       const shift = byName.get(normalize(raw))
       if (!shift) errors.push(`${line}: ${raw}`)
       else changes.push({ employee_id: person.id, date, value: { shift_id: shift.id, day_off: false } })

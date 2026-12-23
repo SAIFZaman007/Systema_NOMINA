@@ -84,8 +84,10 @@ Deploy the whole stack as **one Docker Compose resource** (not separate Nixpacks
   Passwords use Argon2id. Login is rate limited (5/minute per IP) and runs in constant time for unknown e-mails.
 - **Roles**: `admin` and `th` (Talento Humano) can create, edit, import and approve shifts. `operativo` is read-only.
   The per-module permission matrix (Configuración → Permisos) is built in the front end in Milestone 2 and enforced by the API in Milestone 3.
-- **Same origin**: the SPA and API share one domain, so no CORS is needed in production and strict CSP / security
-  headers are set in `frontend/nginx.conf`.
+- **Same origin**: with Docker/Coolify the SPA and API share one domain, so no CORS is needed and strict CSP / security
+  headers are set in `frontend/nginx.conf`. To host the site apart from the API (e.g. DigitalOcean Static Site), set
+  `VITE_API_BASE_URL` at build time (`frontend/.env.example`; `VITE_API_URL` still works) and `CORS_ORIGINS` on the API:
+  see [DEPLOYMENT.md, section 7](DEPLOYMENT.md#7-alternative-static-site-on-digitalocean).
 - **Turnos**: inline editing saves on blur/Enter; any change to times or break hours resets the approval.
   CSV import/export (UTF-8, with formula-injection protection). Filters and page live in the URL.
 - **i18n**: Spanish is the default UI language (client requirement); English is available from the language switch.
@@ -112,11 +114,11 @@ CSV columns: `name,entry_time,exit_time,entry_time_2,exit_time_2,break_minutes,h
 
 | Route | Module | What it does |
 | --- | --- | --- |
-| `/asignar-horarios` | Asignar Horarios | Weekly grid per local: assign shifts per day, fixed schedules, copy from a worker or the previous week, CSV template/import, publish and approve. Highlights daily/weekly hour limits and missing rest days. |
+| `/asignar-horarios` | Asignar Horarios | Weekly grid per local: assign shifts per day (arrow-down menu: LIBRE + the active Turnos shifts, narrowed by the header's searchable Etiquetas box unless Ver todos los Turnos is on), week pager under the grid (1–5 = weeks of the month, Anterior/Siguiente continue into the next month), rows scroll with a pinned day header and worker column, fixed schedules, copy from a worker or the previous week, CSV template/import, publish and approve. Highlights daily/weekly hour limits and missing rest days. |
 | `/novedades` | Novedades | Differences between schedule and biometric marks (Dec 16 2026 redesign): filters Local / Mes / Semana / Día / Trabajador / Tipo novedades, row checkboxes + Acciones masivas, a ¿Aprobado? pill per row (✓ SI, ✕ NO or an empty box, coloured by status), Editar Horas (double chevron) opening the Editar Horas popup (kept at the client's request, Dec 17 2026) with Nueva Fecha/Hora Entrada, Nueva Fecha/Hora Salida and a required reason, attachments (PDF/image, ≤ 5 MB), CSV template/import, close the period. |
 | `/rol` | Rol | Monthly payroll per local with every column of the client's template (PLANTILLA ROLES.xlsx › ROL DE PAGOS X SITIOS): salary, days, supplementary/extraordinary/night hours, income (sueldo, overtime, commissions, bonuses, reserve fund), IESS 9.45 % and 14 deduction columns, totals and líquido a recibir; approve (locks the month), send payslips, mark payments/entries, payslip print (PDF) and CSV exports (plantilla, asientos, pagos, planilla IESS). |
 | `/configuracion` | Configuración | Tabs (Dec 16 2026 redesign): Permisos (per-user module × action matrix); Roles de Pago (rubros: Ingreso/Egreso, ¿Aportable?, ¿Activo?, new rubro; asientos contables: rubro → cuenta contable; pagos: company account per bank; plantilla del correo de roles with drag-and-drop `[NOMBRE]` / `[MES_ROL]`; plus the M2 payroll parameters); Centros de Costo (local → centro de costo, add local / centro, cost-center CRUD); Reglas de Horas (¿Cobrar Atrasos? monto por minuto, Descuento Descanso 1 and 2, Horas Nocturnas, Suplementarias, Extraordinarias, each with its own Guardar; plus the Asignar Horarios limits). Editable by admins only. |
-| `/usuarios` | Usuarios | Search, filter by role, create/edit/delete users (Ecuadorian cédula check digit, unique e-mail), sync, CSV download. |
+| `/usuarios` | Usuarios | Search, filter by role, create/edit/delete users (Ecuadorian cédula check digit, unique e-mail), sync, CSV download. The "Edición de Usuarios" dialog follows the client's Figma: one scrolling form (Información Principal, Personal, Pagos, Nómina, Laboral, Hijo - N, Archivos) with Eliminar Usuario, Cargar Archivos, Descargar Información and ¿Activo? at the top. |
 
 ### Mock API layer
 
@@ -127,7 +129,9 @@ CSV columns: `name,entry_time,exit_time,entry_time_2,exit_time_2,break_minutes,h
 - Mocks add a small network delay and return the same errors the API will (404, 409 conflict, 422 validation), so loading,
   error and empty states are already handled.
 - **Milestone 3** replaces each mock object with calls to `request()` from `src/lib/api.ts`. The pages, hooks and types do not change.
-- Asignar Horarios already reads the active shifts from the real `/api/v1/shifts` endpoint.
+- Asignar Horarios already reads the active shifts from the real `/api/v1/shifts` endpoint and the tags from `/api/v1/tags`.
+  The shift-tag filter (URL param `etiquetas`) keeps shifts with any selected tag, like the Turnos filter; it never hides
+  an existing assignment. "Ver todos los Turnos" (`todos=1`) pauses the filter and keeps the chosen tags. A day off is shown and exported as `LIBRE` (CSV import also accepts the older `DESCANSO`).
 
 ### Business rules used (configurable defaults)
 
@@ -193,7 +197,7 @@ Rows reference `users` (our Usuarios table plays the role of Miro "Employees") a
 | P, Q, R, S | comisiones, bono_alimen, bono_eficien, otros_ingresos | `commissions`, `food_bonus`, `efficiency_bonus`, `other_income` | input |
 | T Ingresos aportables IESS | (not in Miro) | `iess_taxable_income` | K + M + O + P + R |
 | U ¿Fondos de reserva? / V | (not in Miro) | `pays_reserve_fund` / `reserve_fund` | V = T × 8.3 % if U |
-| W Total ingresos | (not in Miro) | `total_income` | T + V |
+| W Total ingresos | (not in Miro) | `total_income` | T + V + S (client, Dec 22 2026; the template has T + V) |
 | X % / Y IESS personal | (not in Miro) | `iess_personal_rate` / `iess_personal` | Y = T × X % |
 | Z, AA | ptmo_quiro, ptmo_hipo | `iess_unsecured_loan`, `iess_mortgage_loan` | input |
 | AB, AC | (not in Miro) | `sickness_subsidy`, `company_loan` | input |
@@ -238,6 +242,70 @@ only the changed fields, e.g. `{"commissions": "125.50"}`; validated by `Payroll
 rows (`PayrollLockedError` → 409) and recalculates the row. It answers the recalculated rol, like `PayrollService.updateEntry`.
 No database change was needed.
 
+### Usuarios personal data (client's Miro Employees, Employee_labor_data, Sons, Employee_sons + Figma "Edición de Usuarios")
+
+Added Dec 2026 because the client reported that the Editar usuario popup was missing fields. Dec 17 2026: rebuilt to
+match the client's Figma PNG of Usuarios: the popup is now one scrolling "Edición de Usuarios" form with the design's
+sections (Información Principal, Personal, Pagos, Laboral, Información de Hijo - N) instead of tabs, so every field
+(including Estado Civil, Tipo de Cuenta, Nivel de Instrucción and Tipo de Sangre) is visible without switching tabs. The
+person actions sit in a bar at the top as in the design: **Eliminar Usuario** (confirm), **Cargar Archivos** (person files,
+PDF/image ≤ 5 MB, max 20), **Descargar Información** (the saved profile as a two-column CSV, built in the browser) and the
+**¿Activo?** switch. Additions from the design: Discapacidad as Sí/No buttons, **Seleccionar Banco** as a list of
+Ecuadorian banks plus "Otra institución…" (free text, for cooperativas), **Parentesco** as a list, **Trabajo Cónyuge**
+(Sí/No, new `spouse_works`), and **Número de Hijos** as a select that adds or removes one "Información de Hijo - N" block per
+child (name, birth date, acta upload). Fields the system needs but the design does not show (Local, Departamento, Centro de
+costo, Salario, ID externo) are kept in an extra "Información de Nómina" section. The list screen already matched the design
+(search, Rol Usuario, Sincronizar Datos, Agregar/Eliminar Usuario, Descargar Lista; columns Select … Edita); its CSV now also
+has `id_externo`. The client's document "To Do's Sistema Nomina" (Dec 22 2026) shows the same fields as the Figma PNG.
+
+Front end: `frontend/src/features/users/` (`UserFormDialog.tsx`, `validation.ts` rules shared by the form and the
+mock, `options.ts` option lists, `formErrors.ts`, `profileExport.ts`), type `Person` in `features/catalog/types.ts`. Backend
+(no endpoints yet, like Rol): `app/models/employee.py` (`employee_labor_data`, `children`, `employee_children`,
+`employee_documents`; migrations `0003`, `0004`) and `app/schemas/employee.py`. Tests: `frontend/src/features/users/*.test.ts`
+(Vitest), `backend/tests/test_employee_profile.py`.
+
+| Miro column | `Person` field (front end) | Backend column | Input / rule |
+| --- | --- | --- | --- |
+| Employees.employee_name / employee_l_name | `first_name` / `last_name` | (users, M3) | required, ≤ 50 |
+| Employees.country_id_num | `cedula` | (users, M3) | Ecuadorian cédula check digit, unique |
+| Employees.phone_number | `phone` | (users, M3) | `09XXXXXXXX`, landline `0[2-7]XXXXXXX` or `+` 7–15 digits |
+| Employees.email | `email` | users.email | ≤ 100, required for Admin/TH |
+| Employees.user_type | `role` | users.role | Admin / TH / Operativo |
+| Employees.entry_date / leave_date | `hire_date` / `leave_date` | (users, M3) | hire ≤ today; leave ≥ hire |
+| Employees.foreign_id | `external_id` | (users, M3) | digits, ≤ 9, unique ("ID externo"; link to the company's other database, used by Sincronizar Datos) |
+| Employees.sync_creat_date | (not shown) | (M3, set by sync) | read-only |
+| Employee_labor_data.discapacidad | `labor.disability` | `disability` | Sí / No buttons |
+| tipo_sangre | `labor.blood_type` | `blood_type` | select (ABO/Rh) |
+| fecha_nacimiento | `labor.birth_date` | `birth_date` | date, not future, before hire date |
+| pais / ciudad_nacimiento | `labor.birth_country` / `birth_city` | same | text ≤ 100 |
+| dir / ciudad / pais_domicilio | `labor.home_address` / `home_city` / `home_country` | same | ≤ 255 / 100 / 100 |
+| banco_pago / tipo_cuenta_pago / num_cuenta_pago | `labor.bank_name` / `bank_account_type` / `bank_account_number` | same | bank list or "Otra institución" text; all three or none; account 5–20 digits, stored without spaces/dashes |
+| nivel_instruccion / titulo_estudio | `labor.education_level` / `degree_title` | same | select / text ≤ 50 |
+| estado_civil | `labor.marital_status` | `marital_status` | select |
+| nombre / empresa / cargo_conyugue | `labor.spouse_name` / `spouse_employer` / `spouse_position` | same | text ≤ 50, always shown (design) |
+| (Figma "Trabajo Cónyuge") | `labor.spouse_works` | `spouse_works` | Sí / No / empty (bool or NULL) |
+| nombre / relacion / telf_cont_emer | `labor.emergency_contact_*` | same | Parentesco select; name and phone required together |
+| num_hijos | `labor.children_count` | `children_count` | select 0–30; the form keeps one child block per child |
+| Sons.son_name / fecha_nacimiento | `children[].name` / `birth_date` | `children.name` / `birth_date` | one block per child, required, date not future |
+| Sons.acta_nacimiento_file | `children[].birth_certificate` | `children.birth_certificate_file` | PDF/PNG/JPG/WebP ≤ 5 MB |
+| Employee_sons | (children inside the person) | `employee_children` | a child can link to two employees |
+| (Figma "Cargar Archivos") | `documents[]` | `employee_documents` | PDF/PNG/JPG/WebP ≤ 5 MB each, max 20 |
+
+Option codes (stored) and labels: estado civil `single, married, civil_union, divorced, widowed`; tipo de cuenta
+`savings, checking`; nivel de instrucción `none, primary, secondary, technical, university (Superior), postgraduate`; tipo de
+sangre `O+ O- A+ A- B+ B- AB+ AB-`; parentesco `father, mother, spouse, partner, son, daughter, sibling, grandparent,
+relative, friend, other`; banks (stored by name) in `BANKS`. These lists are **editable defaults** (the client gave only
+varchar types and the design shows one example each: Soltero/soltera, Ahorros, Superior, A+, Padre, Produbanco): change
+them in `frontend/src/features/users/options.ts`, the i18n `users.options` labels and the `Literal`s in
+`app/schemas/employee.py`. A free-text Parentesco saved before the list existed opens as "Otro".
+
+Privacy: this is sensitive personal data. Only admins open the dialog (same rule as before; TH and Operativo cannot edit
+users), the Usuarios list CSV does **not** include it (only "Descargar Información" for one person, admin only), the mock
+keeps only the file name/size of an acta or person file (never the file), and nothing is logged. For Milestone 3: return these fields only to admins, upload actas to Cloudinary as
+`type="authenticated"` (`resource_type="raw"` for PDF) and serve them through short-lived signed URLs, delete orphan
+`children` rows when a link is removed, keep `bank_account_number` out of logs (the schema hides it from `repr`), and
+consider column encryption for the account number. Deleting a user cascades to its personal data.
+
 ### Endpoints planned for Milestone 3
 
 | Service | Methods |
@@ -247,20 +315,30 @@ No database change was needed.
 | Novedades | `list`, `all`, `setStatus`, `adjust` (body: `entry_date`, `entry_time`, `exit_date`, `exit_time`, `note`), `attach`, `period`, `closePeriod`, `import` |
 | Rol | `get`, `sync`, `saveAdjustments`, `updateEntry` (PATCH, inline edit), `approve`, `send`, `markPayments`, `markEntries` |
 | Configuración | `permissions`, `savePermissions`, `payroll`, `savePayroll`, `hourRules`, `saveHourRule(key, value)` (`PUT /settings/hour-rules/{rule}`), `payrollItems`, `createPayrollItem`, `updatePayrollItem`, `setItemAccount`, `accounts(q)`, `paymentAccounts`, `savePaymentAccount` (one per bank), `emailTemplate`, `saveEmailTemplate`, cost-center CRUD, `createLocation`, `setLocationCostCenter` |
-| Usuarios | `list`, `all`, `create`, `update`, `remove`, `sync` |
+| Usuarios | `list`, `all`, `create`, `update`, `remove`, `sync` → `SyncResult`, `uploadDocument` (acta de nacimiento, person files) |
 
 The exact signatures are the `*Service` interfaces; they are the contract for the API. Novedades `setStatus` takes
 `status` as a string enum: `green | purple | grey | yellow | blue | red`. Every rule, rubro, account, bank account and
 template is validated again server-side with the checks in `settings/rules.ts` (422 on failure).
 
+**Usuarios › Sincronizar Datos (M3 contract).** The client confirmed (Dec 16) that `foreign_id` links each employee to
+another database of the company, used for syncing. `POST /people/sync` (admin only) reads that source through a
+server-side adapter (connection settings in environment variables, never in the browser), matches people **only by
+`external_id`** (never by name or cédula), updates the matched people and returns
+`{ synced_at, matched, updated, created, unlinked, missing[] }` (`unlinked` = people here without `external_id`,
+`missing` = `external_id`s not found in the source). The demo mock reports every linked person as matched and unchanged.
+Still to agree with the client: the source's type and access (SQL view, REST API or file), which fields it owns (and so
+become read-only here), whether unknown source records create people, and how often to sync (button only or scheduled).
+`external_id` is unique so a sync can never update two people.
+
 ### Open questions for the client
 
 - Novedades: the payroll rule for each colour status (which colours count in Rol, and whether any must be resolved
   before closing a period), and the final list of change types.
-- Rol (from the Dec 2026 Miro diagram and PLANTILLA ROLES.xlsx): Total ingresos [W] leaves out bono alimentación [Q] and
-  otros ingresos no aportables [S]; the reserve fund uses 8.3 % (law: 8.33 %); subsidio enfermedad [AB] and ptmo empresa [AC]
+- Rol (from the Dec 2026 Miro diagram and PLANTILLA ROLES.xlsx): Total ingresos [W] leaves out bono alimentación [Q]
+  (since Dec 22 2026 it includes otros ingresos no aportables [S], at the client's request; should Q be added too?); the reserve fund uses 8.3 % (law: 8.33 %); subsidio enfermedad [AB] and ptmo empresa [AC]
   are in the Excel but not in the visible Miro table; night hours have no formula; employer provisions [AQ–AU] have no
-  formula; rounding; where base salary, IESS % and the reserve-fund flag live (Employee_labor_data is empty); the Miro
+  formula; rounding; where base salary, IESS % and the reserve-fund flag live (they are not in Employee_labor_data); the Miro
   Stores (`foreign_id`, `store_location`), Employees (incomplete) and Schedules/Shifts tables are not modelled yet.
 - Rol: bono alimentación [Q] is read-only in the table and comes from the CSV template; should it come from a rule?
 - Atrasos: grace minutes, and which marks count (first entry only, or also the return from break).
@@ -271,5 +349,15 @@ template is validated again server-side with the checks in `settings/rules.ts` (
 - Centros de Costo: does the local's cost center replace the per-person one in Usuarios?
 - Reportes and Contratos are placeholders: what each should do. Bonificaciones and Vacaciones (in some Figma frames) are
   not in the sidebar. The permission matrix still shows Liquidaciones in the designs; kept out as scoped on Dec 6.
+- Usuarios (Edición de Usuarios): the option lists for estado civil, tipo de cuenta, nivel de
+  instrucción, tipo de sangre, parentesco and banks (editable defaults above); what "Cargar Archivos" should hold (we
+  store person files: contracts, ID copies) and the format of "Descargar Información" (we export a CSV; PDF possible);
+  the Sincronizar Datos source details (see the M3 contract above) and why `foreign_id` is in both Employees and
+  Employee_labor_data (we keep one); where Local, Departamento, Centro de costo and Salario go in the design (we added
+  "Información de Nómina"); whether a disability needs a percentage or CONADIS card number; whether salary, IESS %
+  and the reserve-fund flag belong in Employee_labor_data (Rol needs them); Miro name lengths (50) are shorter than the
+  previous form (80), we now follow Miro.
+- Asignar Horarios: confirm that the pager numbers are the weeks of the month, and that Ver todos los Turnos only turns the
+  tag filter off (it does not show inactive shifts).
 - Asignar Horarios: the meaning of the small mark in the corner of some cells.
 

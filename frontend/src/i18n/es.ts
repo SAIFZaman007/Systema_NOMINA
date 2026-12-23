@@ -86,7 +86,6 @@ const es = {
       upload: 'Cargar Turnos',
       download: 'Descargar Turnos',
       approve: 'Aprobar Turnos',
-      filterTags: 'Filtrar Etiquetas',
       add: 'Agregar Turno',
     },
     columns: {

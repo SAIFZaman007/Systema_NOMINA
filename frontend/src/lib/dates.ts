@@ -38,6 +38,9 @@ export function weeksOfMonth(year: number, month: number): string[] {
   return weeks
 }
 
+/** Monday `weeks` weeks after (or before, when negative) the week of `iso`. */
+export const shiftWeek = (iso: string, weeks: number) => addDays(mondayOf(iso), weeks * 7)
+
 export const weekDays = (monday: string) => Array.from({ length: 7 }, (_, i) => addDays(monday, i))
 
 export const daysInMonth = (year: number, month: number) => new Date(year, month, 0).getDate()

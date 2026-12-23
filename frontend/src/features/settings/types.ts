@@ -18,11 +18,14 @@ export type PermissionModule = (typeof PERMISSION_MODULES)[number]
 export const PERMISSION_ACTIONS = ['view', 'create', 'edit', 'approve'] as const
 export type PermissionAction = (typeof PERMISSION_ACTIONS)[number]
 
-/** Cells drawn with a dash in the Figma matrix: the action does not exist for that module. */
+/**
+ * Cells drawn with a dash in the Figma matrix: the action does not exist for that module.
+ * Contratos has Aprueba in the client's Dec 2026 frames.
+ */
 export const NOT_APPLICABLE: Partial<Record<PermissionModule, PermissionAction[]>> = {
   users: ['approve'],
   reports: ['create', 'edit', 'approve'],
-  contracts: ['edit', 'approve'],
+  contracts: ['edit'],
   vacations: ['create', 'edit'],
 }
 

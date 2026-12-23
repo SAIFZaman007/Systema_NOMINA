@@ -52,14 +52,27 @@ export function UsersPage() {
   const allSelected = items.length > 0 && items.every((p) => selected.has(p.id))
   const fail = (error: unknown) => toast('error', errorMessage(error))
 
+  /** "Sincronizar Datos": pulls the company database, matched by external_id (see service.ts › SyncResult). */
+  const runSync = () =>
+    sync.mutate(undefined, {
+      onSuccess: (r) => {
+        const details = [
+          ...(r.unlinked > 0 ? [t('users.sync.unlinked', { count: r.unlinked })] : []),
+          ...(r.missing.length > 0 ? [t('users.sync.missing', { ids: r.missing.slice(0, 10).join(', ') })] : []),
+        ]
+        toast('success', t('users.sync.done', { matched: r.matched, updated: r.updated, created: r.created }), details)
+      },
+      onError: fail,
+    })
+
   const download = async () => {
     setDownloading(true)
     try {
       const rows = await fetchAllUsers(filters)
       downloadCsv(
         'usuarios.csv',
-        ['nombre', 'apellido', 'cedula', 'correo', 'tipo', 'fecha_ingreso', 'activo'],
-        rows.map((p) => [p.first_name, p.last_name, p.cedula, p.email ?? '', t(`users.roles.${p.role}`), p.hire_date, p.is_active ? 'si' : 'no']),
+        ['nombre', 'apellido', 'cedula', 'correo', 'tipo', 'fecha_ingreso', 'activo', 'id_externo'],
+        rows.map((p) => [p.first_name, p.last_name, p.cedula, p.email ?? '', t(`users.roles.${p.role}`), p.hire_date, p.is_active ? 'si' : 'no', p.external_id ?? '']),
       )
     } catch (error) {
       fail(error)
@@ -90,7 +103,7 @@ export function UsersPage() {
           />
           <span className="flex-1" />
           {isAdmin && (
-            <ToolbarButton icon={RefreshCw} label={t('payroll.toolbar.sync')} busy={sync.isPending} onClick={() => sync.mutate(undefined, { onSuccess: () => toast('success', t('users.synced')), onError: fail })} />
+            <ToolbarButton icon={RefreshCw} label={t('users.toolbar.sync')} busy={sync.isPending} onClick={runSync} />
           )}
           {isAdmin && <ToolbarButton icon={UserPlus} label={t('users.toolbar.add')} onClick={() => setEditing(null)} />}
           {isAdmin && <ToolbarButton icon={Trash2} label={t('users.toolbar.delete')} disabled={selected.size === 0} badge={selected.size} onClick={() => setConfirmDelete(true)} />}

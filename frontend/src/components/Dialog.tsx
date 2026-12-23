@@ -8,7 +8,7 @@ interface DialogProps {
   title: string
   children: ReactNode
   footer?: ReactNode
-  size?: 'sm' | 'md' | 'lg'
+  size?: 'sm' | 'md' | 'lg' | 'xl'
 }
 
 /** Accessible modal built on the native <dialog> element (focus trap + Escape handled by the browser). */
@@ -29,7 +29,7 @@ export function Dialog({ open, onClose, title, children, footer, size = 'md' }: 
       onClose={onClose}
       onClick={(e) => e.target === ref.current && onClose()}
       aria-labelledby="dialog-title"
-      className={`m-auto w-[calc(100%-2rem)] rounded-2xl bg-white p-0 text-ink shadow-2xl backdrop:bg-black/40 backdrop:backdrop-blur-[1px] ${{ sm: 'max-w-sm', md: 'max-w-lg', lg: 'max-w-2xl' }[size]}`}
+      className={`m-auto w-[calc(100%-2rem)] rounded-2xl bg-white p-0 text-ink shadow-2xl backdrop:bg-black/40 backdrop:backdrop-blur-[1px] ${{ sm: 'max-w-sm', md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-w-5xl' }[size]}`}
     >
       {open && (
         <div className="flex max-h-[85dvh] flex-col">

@@ -1,4 +1,4 @@
-import { CircleCheck, Download, Funnel, Plus, Share, Tag } from 'lucide-react'
+import { CircleCheck, Download, Funnel, Plus, Share } from 'lucide-react'
 import { useRef, type ComponentType, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -6,14 +6,13 @@ import { Spinner } from '../../components/Spinner'
 
 interface ToolbarProps {
   canManage: boolean
+  /** Active filters in the Filtrar dialog, tags included. */
   activeFilters: number
-  tagIds: string[]
   busy: { upload: boolean; download: boolean; approve: boolean }
   onFilter: () => void
   onUpload: (file: File) => void
   onDownload: () => void
   onApprove: () => void
-  onFilterTags: () => void
   onAdd: () => void
 }
 
@@ -76,11 +75,6 @@ export function ShiftToolbar(props: ToolbarProps) {
       {props.canManage && (
         <Action icon={CircleCheck} label={t('shifts.toolbar.approve')} busy={props.busy.approve} onClick={props.onApprove} />
       )}
-
-      {/* Tag filtering lives in the main filter dialog (client request); this button opens it at the tags. */}
-      <Action icon={Tag} label={t('shifts.toolbar.filterTags')} onClick={props.onFilterTags}>
-        <Badge count={props.tagIds.length} />
-      </Action>
 
       {props.canManage && <Action icon={Plus} label={t('shifts.toolbar.add')} onClick={props.onAdd} />}
     </div>

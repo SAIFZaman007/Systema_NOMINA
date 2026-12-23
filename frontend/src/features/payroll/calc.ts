@@ -6,12 +6,13 @@
  *   extraordinarias     [O] = salary × hours × overtime_100_factor / monthly_hours   (×2 by default)
  *   ingresos aportables [T] = K + M + O + comisiones [P] + bono eficiencia [R]
  *   fondos de reserva   [V] = T × 8.3 % when [U] is set
- *   total ingresos      [W] = T + V
+ *   total ingresos      [W] = T + V + otros ingresos no aportables [S]
  *   IESS personal       [Y] = T × iess_personal_rate [X] %
  *   total egresos      [AN] = Y + every deduction [Z..AM]
  *   líquido a recibir  [AO] = W − AN
  *   atrasos            [AK] = late_minutes × late_charge.amount_per_minute while late_charge is active
- * Bono alimentación [Q] and otros ingresos no aportables [S] are shown but, as in the template, not added
+ * [S] is added to W but not to T, so it pays no IESS and no reserve fund (client, Dec 22 2026; this overrides
+ * the template, which leaves it out of W). Bono alimentación [Q] is shown but, as in the template, not added
  * to T or W. Open points (8.3 % vs 8.33 %, night surcharge, employer provisions) are listed in the README.
  */
 import { fromIso } from '../../lib/dates'
@@ -102,7 +103,7 @@ type DerivedTotals = Pick<PayrollRow, 'iess_taxable_income' | 'reserve_fund' | '
 export function derivedTotals(row: TotalsInput): DerivedTotals {
   const taxable = round2(row.earned_salary + row.overtime_50_amount + row.overtime_100_amount + row.commissions + row.efficiency_bonus)
   const reserve = row.pays_reserve_fund ? round2((taxable * RESERVE_FUND_RATE) / 100) : 0
-  const totalIncome = round2(taxable + reserve)
+  const totalIncome = round2(taxable + reserve + row.other_income)
   const iess = round2((taxable * row.iess_personal_rate) / 100)
   const totalDeductions = round2(DEDUCTION_INPUTS.reduce((sum, k) => sum + row[k], iess))
   return {

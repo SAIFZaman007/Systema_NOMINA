@@ -11,23 +11,21 @@ const fromTri = (v: TriState) => (v === 'all' ? undefined : v === 'true')
 
 interface Props {
   open: boolean
-  /** Opens with the tag section in view (used by the "Filtrar Etiquetas" toolbar button). */
-  focusTags?: boolean
   value: ShiftFilters
   onApply: (value: ShiftFilters) => void
   onClose: () => void
 }
 
-export function FiltersDialog({ open, focusTags = false, value, onApply, onClose }: Props) {
+export function FiltersDialog({ open, value, onApply, onClose }: Props) {
   const { t } = useTranslation()
   return (
     <Dialog open={open} onClose={onClose} title={t('shifts.filters.title')} size="sm">
-      {open && <FiltersForm value={value} focusTags={focusTags} onApply={(v) => (onApply(v), onClose())} />}
+      {open && <FiltersForm value={value} onApply={(v) => (onApply(v), onClose())} />}
     </Dialog>
   )
 }
 
-function FiltersForm({ value, focusTags, onApply }: { value: ShiftFilters; focusTags: boolean; onApply: (value: ShiftFilters) => void }) {
+function FiltersForm({ value, onApply }: { value: ShiftFilters; onApply: (value: ShiftFilters) => void }) {
   const { t } = useTranslation()
   const [search, setSearch] = useState(value.search ?? '')
   const [transport, setTransport] = useState(toTri(value.has_transport))
@@ -72,11 +70,7 @@ function FiltersForm({ value, focusTags, onApply }: { value: ShiftFilters; focus
       {select('f-transport', t('shifts.filters.transport'), transport, setTransport, t('common.yes'), t('common.no'))}
       {select('f-active', t('shifts.filters.status'), active, setActive, t('shifts.filters.active'), t('shifts.filters.inactive'))}
       {select('f-approved', t('shifts.filters.approval'), approved, setApproved, t('shifts.filters.approved'), t('shifts.filters.pending'))}
-      <fieldset
-        ref={(node) => {
-          if (node && focusTags) node.scrollIntoView({ block: 'nearest' })
-        }}
-      >
+      <fieldset>
         <legend className="mb-1 block text-xs font-medium text-ink/70">{t('shifts.tags.filterTitle')}</legend>
         <div className="rounded-lg border border-line p-2.5">
           <TagPicker selected={tagIds} onChange={setTagIds} canCreate={false} />

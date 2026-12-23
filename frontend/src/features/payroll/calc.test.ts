@@ -51,11 +51,24 @@ describe('applyEdit', () => {
     const r = applyEdit(templateRow(), { commissions: 10, efficiency_bonus: 5.5, other_income: 7 })
     expect(r.iess_taxable_income).toBe(368.2)
     expect(r.reserve_fund).toBe(30.56)
-    expect(r.total_income).toBe(398.76)
-    expect(r.other_income).toBe(7) // stored, but outside T and W as in the template
+    expect(r.total_income).toBe(405.76) // 368.20 + 30.56 + 7
     expect(r.iess_personal).toBe(34.79)
     expect(r.total_deductions).toBe(40.21)
-    expect(r.net_pay).toBe(358.55)
+    expect(r.net_pay).toBe(365.55)
+  })
+
+  it('adds otros ingresos no aportables to total ingresos but never to the IESS base', () => {
+    const before = templateRow()
+    const after = applyEdit(before, { other_income: 100 })
+    expect(after.total_income).toBe(481.97)
+    expect(after.net_pay).toBe(443.22)
+    for (const key of ['iess_taxable_income', 'reserve_fund', 'iess_personal', 'total_deductions'] as const) {
+      expect(after[key]).toBe(before[key])
+    }
+  })
+
+  it('keeps bono alimentación outside T and W', () => {
+    expect(templateRow({ food_bonus: 50 }).total_income).toBe(templateRow().total_income)
   })
 
   it('moves only egresos and líquido for a deduction', () => {

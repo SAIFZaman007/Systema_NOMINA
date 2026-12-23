@@ -6,7 +6,10 @@ import { formatDmy } from '../../lib/dates'
 import { formatMoney } from '../../lib/format'
 import { DEDUCTION_INPUTS, type PayrollRow } from './types'
 
-/** Income lines that make up [T] in the template; lines at 0 are hidden except the salary. */
+/**
+ * Income lines that make up [T] in the template; lines at 0 are hidden except the salary. Otros ingresos no
+ * aportables [S] is listed after [T], with the reserve fund, because it only counts in [W].
+ */
 const INCOME_LINES = ['earned_salary', 'overtime_50_amount', 'overtime_100_amount', 'commissions', 'efficiency_bonus'] as const
 
 interface Props {
@@ -69,6 +72,7 @@ export function PayslipsDialog({ open, rows, periodLabel, locationName, draft, o
                   ))}
                   <Line label={t('payroll.columns.iess_taxable_income')} value={money(r.iess_taxable_income)} strong />
                   {r.reserve_fund !== 0 && <Line label={t('payroll.columns.reserve_fund')} value={money(r.reserve_fund)} />}
+                  {r.other_income !== 0 && <Line label={t('payroll.columns.other_income')} value={money(r.other_income)} />}
                   <Line label={t('payroll.columns.total_income')} value={money(r.total_income)} strong />
                 </tbody>
               </table>

@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import { ApiError } from '../../lib/api'
-import { settingsService } from './service'
+import { defaultMatrix, settingsService } from './service'
+import { isApplicable } from './types'
 
 beforeEach(() => sessionStorage.clear())
 
@@ -76,5 +77,14 @@ describe('settingsService locations', () => {
     expect(await status(settingsService.deleteCostCenter(created.id))).toBe(409)
     await settingsService.setLocationCostCenter(local.id, null)
     expect(await status(settingsService.deleteCostCenter(created.id))).toBe(200)
+  })
+})
+
+describe('permission matrix', () => {
+  it('lets Contratos be approved but not edited, as in the design', () => {
+    expect(isApplicable('contracts', 'approve')).toBe(true)
+    expect(isApplicable('contracts', 'edit')).toBe(false)
+    expect(defaultMatrix('admin').contracts).toEqual({ view: true, create: true, edit: false, approve: true })
+    expect(defaultMatrix('operativo').contracts.approve).toBe(false)
   })
 })

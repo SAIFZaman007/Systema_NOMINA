@@ -87,7 +87,6 @@ const en: typeof es = {
       upload: 'Upload Shifts',
       download: 'Download Shifts',
       approve: 'Approve Shifts',
-      filterTags: 'Filter Tags',
       add: 'Add Shift',
     },
     columns: {

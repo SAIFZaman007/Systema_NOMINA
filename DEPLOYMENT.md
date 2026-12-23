@@ -68,8 +68,9 @@ Check with `dig +short nomina.fluetec.org` before deploying, otherwise Let's Enc
 | `COOKIE_SECURE` | no | `true` | Keep `true` with HTTPS. `false` only for a temporary plain `http://` test domain. |
 | `POSTGRES_DB` / `POSTGRES_USER` | no | `systema_nomina` / `nomina` | Do not change after the first deploy. |
 | `WEB_CONCURRENCY` | no | `2` | API worker processes, about one per CPU core. |
+| `CORS_ORIGINS` | no | empty | Only when the site is hosted apart from the API (section 7). |
 
-The frontend needs no variables. `.env.example` at the repository root lists the same names; the required ones
+The frontend needs no variables here. `.env.example` at the repository root lists the same names; the required ones
 are empty on purpose so the stack refuses to start without real values.
 
 ## 4. First-deploy checklist
@@ -115,6 +116,34 @@ Test a restore once into a throwaway database before relying on the backups.
   backup first, then run `alembic downgrade -1` in the `backend` container before deploying the old code. If in
   doubt, restore the backup taken before the release.
 - Always take a backup (run the scheduled task manually) before deploying a release that contains a migration.
+
+## 7. Alternative: static site on DigitalOcean
+
+The front end can also run as an App Platform **Static Site**, with the API elsewhere.
+
+| Static site setting | Value |
+| --- | --- |
+| Source directory | `/frontend` |
+| Build strategy | Node.js buildpack (not the `Dockerfile`, which builds an nginx container) |
+| Build command | `npm run build` |
+| Output directory | `dist` |
+| Catchall document | `index.html` (without it, reloading `/rol` or any inner page returns 404) |
+| `VITE_API_BASE_URL` | The API's address, e.g. `https://api.fluetec.org`. Scope: build time. |
+
+- Give the host only: the code adds `/api/v1`. The value is compiled into the JavaScript, so **rebuild after changing
+  it**, and never put a secret in a `VITE_` variable. The previous name `VITE_API_URL` still works.
+- On the API set `CORS_ORIGINS` to the site's exact origin (`https://nomina.fluetec.org`, no trailing slash) and keep
+  `COOKIE_SECURE=true`.
+- **Site and API must be sub-domains of one domain**, e.g. `nomina.fluetec.org` and `api.fluetec.org`. The access JWT
+  travels in the `Authorization` header, but the session is renewed with a `SameSite=Strict` cookie. Two
+  `*.ondigitalocean.app` addresses count as different sites, so users would be signed out on every page reload and
+  whenever the 15-minute token expires.
+- The security headers of `frontend/nginx.conf` (CSP, HSTS, `X-Frame-Options`) do not apply to a static site. Set
+  them at the CDN or proxy in front of it, with the API's address in the CSP `connect-src`.
+- Any other backend must offer the same contract: the endpoints under *API (v1)* in the README, a Bearer access token
+  and the refresh cookie.
+
+Without an API the login page loads but nobody can sign in.
 
 ## Security notes
 

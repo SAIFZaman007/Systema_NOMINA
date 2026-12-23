@@ -44,4 +44,6 @@ export function useSyncUsers() {
   return useMutation({ mutationFn: () => usersService.sync(), onSuccess: invalidate })
 }
 
+export const useUploadDocument = () => useMutation({ mutationFn: (file: File) => usersService.uploadDocument(file) })
+
 export const fetchAllUsers = (filters: UserFilters) => usersService.all(filters)

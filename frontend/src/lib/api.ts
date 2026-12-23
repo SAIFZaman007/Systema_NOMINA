@@ -6,7 +6,17 @@
  */
 import i18n from '../i18n'
 
-export const API_BASE = `${import.meta.env.VITE_API_URL ?? ''}/api/v1`
+/**
+ * API root. Empty host = same origin (nginx or Vite proxies /api). When the site is hosted apart from the API,
+ * e.g. as a static site, set VITE_API_BASE_URL at build time to the API's address: "https://api.example.com".
+ * A trailing slash or a pasted "/api/v1" is ignored. VITE_API_URL is the previous name, still accepted.
+ */
+export function resolveApiBase(env: { VITE_API_BASE_URL?: string; VITE_API_URL?: string }): string {
+  const host = env.VITE_API_BASE_URL?.trim() || env.VITE_API_URL?.trim() || ''
+  return `${host.replace(/\/+$/, '').replace(/\/api\/v1$/, '')}/api/v1`
+}
+
+export const API_BASE = resolveApiBase(import.meta.env)
 
 export class ApiError extends Error {
   readonly status: number

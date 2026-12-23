@@ -6,7 +6,7 @@
     overtime_100_amount [O] = salary / 240 * overtime_100_hours * 2      (extraordinarias)
     iess_taxable_income [T] = K + M + O + commissions [P] + efficiency_bonus [R]
     reserve_fund        [V] = T * 8.3 % when pays_reserve_fund [U], else 0
-    total_income        [W] = T + V
+    total_income        [W] = T + V + other_income [S]
     iess_personal       [Y] = T * iess_personal_rate [X] / 100
     total_deductions   [AN] = Y + every deduction input [Z..AM]
     net_pay            [AO] = W - AN
@@ -17,7 +17,9 @@ template. The minutes late come from the biometric marks against the assigned sc
 grace minutes and which marks count are still open questions).
 
 Notes, kept as in the template and listed as open questions for the client:
-- food_bonus [Q] and other_income [S] are not part of T nor W.
+- food_bonus [Q] is not part of T nor W.
+- other_income [S] is added to W but not to T, so it pays no IESS and no reserve fund. The template leaves it
+  out of W; the client asked for this change on Dec 22 2026, so it overrides the template.
 - The reserve-fund rate is 8.3 % in the template.
 - Night hours have no formula. Employer provisions (AQ-AU) have no formula.
 - Each calculated amount is rounded to cents (half up); the template does not round.
@@ -55,6 +57,7 @@ class PayrollInput:
     overtime_100_hours: Decimal
     commissions: Decimal
     efficiency_bonus: Decimal
+    other_income: Decimal
     pays_reserve_fund: bool
     iess_personal_rate: Decimal
     deductions: tuple[Decimal, ...]
@@ -81,7 +84,7 @@ def calculate(data: PayrollInput) -> PayrollAmounts:
     ot100 = money(salary * data.overtime_100_hours * OVERTIME_100_FACTOR / HOURS_PER_MONTH)
     taxable = earned + ot50 + ot100 + money(data.commissions) + money(data.efficiency_bonus)
     reserve = money(taxable * RESERVE_FUND_RATE / 100) if data.pays_reserve_fund else Decimal("0.00")
-    total_income = taxable + reserve
+    total_income = taxable + reserve + money(data.other_income)
     iess = money(taxable * data.iess_personal_rate / 100)
     total_deductions = iess + sum((money(d) for d in data.deductions), Decimal("0.00"))
     return PayrollAmounts(
@@ -107,6 +110,7 @@ def recalculate(entry) -> None:
             overtime_100_hours=entry.overtime_100_hours,
             commissions=entry.commissions,
             efficiency_bonus=entry.efficiency_bonus,
+            other_income=entry.other_income,
             pays_reserve_fund=entry.pays_reserve_fund,
             iess_personal_rate=entry.iess_personal_rate,
             deductions=tuple(getattr(entry, f) for f in DEDUCTION_INPUTS),

@@ -60,15 +60,16 @@ export function TurnosPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [editing, setEditing] = useState<Shift | null | undefined>(undefined) // undefined = closed, null = new
   const [deleting, setDeleting] = useState<Shift | null>(null)
-  const [filtersOpen, setFiltersOpen] = useState<false | 'all' | 'tags'>(false)
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const [downloading, setDownloading] = useState(false)
 
   const items = useMemo(() => data?.items ?? [], [data])
   const visibleSelected = items.filter((s) => selected.has(s.id))
   const allSelected = items.length > 0 && visibleSelected.length === items.length
-  const activeFilterCount = [filters.search, filters.has_transport, filters.is_active, filters.is_approved].filter(
-    (v) => v !== undefined,
-  ).length
+  // Tags are filtered in the same "Filtrar" dialog, so a tag selection counts as one active filter.
+  const activeFilterCount =
+    [filters.search, filters.has_transport, filters.is_active, filters.is_approved].filter((v) => v !== undefined).length +
+    (filters.tag_ids?.length ? 1 : 0)
 
   const toggle = (id: string, checked: boolean) =>
     setSelected((prev) => {
@@ -147,13 +148,11 @@ export function TurnosPage() {
       <ShiftToolbar
         canManage={canManage}
         activeFilters={activeFilterCount}
-        tagIds={filters.tag_ids ?? []}
         busy={{ upload: importShifts.isPending, download: downloading, approve: approve.isPending }}
-        onFilter={() => setFiltersOpen('all')}
+        onFilter={() => setFiltersOpen(true)}
         onUpload={handleUpload}
         onDownload={() => void handleDownload()}
         onApprove={handleApprove}
-        onFilterTags={() => setFiltersOpen('tags')}
         onAdd={() => setEditing(null)}
       />
 
@@ -233,7 +232,7 @@ export function TurnosPage() {
         </footer>
       )}
 
-      <FiltersDialog open={!!filtersOpen} focusTags={filtersOpen === 'tags'} value={filters} onApply={(v) => update(v)} onClose={() => setFiltersOpen(false)} />
+      <FiltersDialog open={filtersOpen} value={filters} onApply={(v) => update(v)} onClose={() => setFiltersOpen(false)} />
       <ShiftFormDialog open={editing !== undefined} shift={editing ?? null} onClose={() => setEditing(undefined)} />
       <Dialog
         open={!!deleting}

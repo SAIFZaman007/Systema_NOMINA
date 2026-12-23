@@ -16,7 +16,6 @@ import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 
-import { Pagination } from '../../components/Pagination'
 import { useToast } from '../../components/Toast'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { Select } from '../../components/ui/Field'
@@ -29,14 +28,17 @@ import { useAuth } from '../auth/AuthContext'
 import { useLocations, usePeople, useWorkers } from '../catalog/api'
 import { fullName, type Person } from '../catalog/types'
 import { useHourRules } from '../settings/api'
+import { useTags } from '../shifts/api'
 import { schedulesService, useScheduleWeek, useSetCells, useShiftCatalog, useWeekAction } from './api'
 import { CopyFromDialog, PeoplePickerDialog } from './dialogs'
 import { analyzeRow, formatHours } from './logic'
 import { ScheduleCell } from './ScheduleCell'
+import { filterShiftsByTags, parseTagParam } from './shiftPicker'
+import { ShiftTagFilter } from './ShiftTagFilter'
+import { WeekNav } from './WeekNav'
 import { csvToChanges, scheduleToCsvRows } from './scheduleCsv'
 import type { Assignment, CellChange, WeekRef, WeekStatus } from './types'
 
-const PAGE_SIZE = 8
 const STATUS_TONE: Record<WeekStatus, 'neutral' | 'info' | 'success'> = { draft: 'neutral', published: 'info', approved: 'success' }
 
 type DialogKind = 'add' | 'remove' | 'copyFrom' | 'clear' | 'applyFixed' | 'saveFixed' | 'copyWeek' | 'approve' | null
@@ -46,16 +48,25 @@ function useWeekParams(defaultLocation: string | undefined) {
   const location = params.get('local') ?? defaultLocation ?? ''
   const rawWeek = params.get('semana')
   const week = rawWeek && /^\d{4}-\d{2}-\d{2}$/.test(rawWeek) ? mondayOf(rawWeek) : mondayOf(todayIso())
-  const page = Math.max(1, Number(params.get('page')) || 1)
-  const set = (next: { local?: string; semana?: string; page?: number }) => {
+  const rawTags = params.get('etiquetas')
+  const showAll = params.get('todos') === '1'
+  const set = (next: { local?: string; semana?: string; etiquetas?: string[]; todos?: boolean }) => {
     const p = new URLSearchParams(params)
     if (next.local !== undefined) p.set('local', next.local)
     if (next.semana !== undefined) p.set('semana', next.semana)
+    if (next.etiquetas !== undefined) {
+      if (next.etiquetas.length) p.set('etiquetas', next.etiquetas.join(','))
+      else p.delete('etiquetas')
+    }
+    if (next.todos !== undefined) {
+      if (next.todos) p.set('todos', '1')
+      else p.delete('todos')
+    }
+    // Rows are no longer paginated (they scroll): drop the old param from bookmarked URLs.
     p.delete('page')
-    if (next.page && next.page > 1) p.set('page', String(next.page))
     setParams(p, { replace: true })
   }
-  return { location, week, page, set }
+  return { location, week, rawTags, showAll, set }
 }
 
 export function SchedulesPage() {
@@ -63,12 +74,13 @@ export function SchedulesPage() {
   const toast = useToast()
   const { canManage } = useAuth()
   const locations = useLocations()
-  const { location, week, page, set } = useWeekParams(locations.data?.[0]?.id)
+  const { location, week, rawTags, showAll, set } = useWeekParams(locations.data?.[0]?.id)
   const ref: WeekRef | null = location ? { location_id: location, week_start: week } : null
 
   const weekQuery = useScheduleWeek(ref)
   const shiftsQuery = useShiftCatalog()
   const rulesQuery = useHourRules()
+  const tagsQuery = useTags()
   const allWorkers = usePeople()
   const locationWorkers = useWorkers(location || undefined)
 
@@ -91,6 +103,11 @@ export function SchedulesPage() {
 
   const data = weekQuery.data
   const shifts = useMemo(() => shiftsQuery.data ?? [], [shiftsQuery.data])
+  // Shift tag filter (header): narrows the shifts offered in the cells, never the rows or the assignments.
+  const tagIds = useMemo(() => parseTagParam(rawTags, tagsQuery.data), [rawTags, tagsQuery.data])
+  // "Ver todos los Turnos" pauses the filter without losing the chosen tags.
+  const filtered = tagIds.length > 0 && !showAll
+  const pickerShifts = useMemo(() => (filtered ? filterShiftsByTags(shifts, tagIds) : shifts), [shifts, tagIds, filtered])
   const shiftById = useMemo(() => new Map(shifts.map((s) => [s.id, s])), [shifts])
   const peopleById = useMemo(() => new Map((allWorkers.data ?? []).map((p) => [p.id, p])), [allWorkers.data])
   const days = weekDays(week)
@@ -98,9 +115,6 @@ export function SchedulesPage() {
   const readOnly = !canManage || data?.status === 'approved'
 
   const rows = data?.employee_ids ?? []
-  const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
-  const currentPage = Math.min(page, pages)
-  const pageRows = rows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
   const available = (locationWorkers.data ?? []).filter((p) => !rows.includes(p.id))
   const rowPeople = rows.map((id) => peopleById.get(id)).filter((p): p is Person => !!p)
 
@@ -169,6 +183,17 @@ export function SchedulesPage() {
   return (
     <PageShell wide>
       <PageHeader title={t('nav.schedules.title')} subtitle={t('schedules.subtitle')}>
+        {canManage && (
+          <ShiftTagFilter
+            tags={tagsQuery.data ?? []}
+            loading={tagsQuery.isPending}
+            value={tagIds}
+            showAll={showAll}
+            // Choosing tags means "filter by them", so it also turns "Ver todos los Turnos" off.
+            onChange={(ids) => set({ etiquetas: ids, todos: false })}
+            onShowAllChange={(todos) => set({ todos })}
+          />
+        )}
         {data && <Badge tone={STATUS_TONE[data.status]}>{statusLabel}</Badge>}
         {issueCount > 0 && <Badge tone="warning">{t('schedules.issueCount', { count: issueCount })}</Badge>}
         <Badge tone="brand">{t('common.demoData')}</Badge>
@@ -240,9 +265,15 @@ export function SchedulesPage() {
       ) : !data || shiftsQuery.isPending || allWorkers.isPending ? (
         <SkeletonRows rows={6} className="h-20" />
       ) : (
-        <section aria-label={t('schedules.gridLabel', { week: formatDmy(week) })} className="relative overflow-x-auto pb-2">
+        // Every row of the week is rendered; the grid scrolls inside its own box (both axes) so the day
+        // header and the worker column stay pinned while the user moves through long lists.
+        <section
+          aria-label={t('schedules.gridLabel', { week: formatDmy(week) })}
+          data-testid="schedule-scroll"
+          className="relative max-h-[max(22rem,calc(100dvh-21rem))] overflow-auto overscroll-contain pb-2"
+        >
           <div role="grid" aria-rowcount={rows.length + 1} aria-colcount={8} aria-readonly={readOnly} className="min-w-[880px]">
-            <div role="row" className="grid grid-cols-[156px_repeat(7,minmax(92px,1fr))] items-end gap-x-1.5">
+            <div role="row" className="sticky top-0 z-20 grid grid-cols-[156px_repeat(7,minmax(92px,1fr))] items-end gap-x-1.5 bg-white">
               <div role="columnheader" className="sticky left-0 z-10 flex items-end justify-around bg-white pb-1">
                 {canManage && (
                   <>
@@ -286,7 +317,7 @@ export function SchedulesPage() {
                 action={canManage && !readOnly ? <button type="button" onClick={() => setDialog('add')} className="text-sm font-medium text-icon underline">{t('schedules.addRow')}</button> : undefined}
               />
             ) : (
-              pageRows.map((employeeId) => {
+              rows.map((employeeId) => {
                 const person = peopleById.get(employeeId)
                 const name = person ? fullName(person) : t('schedules.unknownWorker')
                 const info = analysis.get(employeeId)
@@ -321,7 +352,8 @@ export function SchedulesPage() {
                         employeeName={name}
                         dayLabel={`${dayNames[i]} ${formatDmy(date)}`}
                         value={data.cells[employeeId]?.[date]}
-                        shifts={shifts}
+                        shifts={pickerShifts}
+                        filtered={filtered}
                         shiftById={shiftById}
                         issues={info?.issues[date]}
                         active={active?.employee === employeeId && active.date === date}
@@ -346,7 +378,7 @@ export function SchedulesPage() {
         </section>
       )}
 
-      {pages > 1 && <Pagination page={currentPage} pages={pages} onChange={(p) => set({ page: p })} />}
+      <WeekNav week={week} weeks={weekOptions} onChange={(monday) => set({ semana: monday })} />
 
       <PeoplePickerDialog
         open={dialog === 'add'}

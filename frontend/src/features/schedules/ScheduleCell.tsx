@@ -1,17 +1,22 @@
 import { ChevronDown, ClipboardPaste, Copy, TriangleAlert } from 'lucide-react'
-import { memo } from 'react'
+import { memo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Popover } from '../../components/Popover'
 import type { Shift } from '../shifts/api'
 import { shiftLabel, type CellIssue } from './logic'
+import { pickerOptions } from './shiftPicker'
+import { ShiftMenu } from './ShiftMenu'
 import type { Assignment } from './types'
 
 interface ScheduleCellProps {
   employeeName: string
   dayLabel: string
   value: Assignment | undefined
+  /** Shifts offered in this cell: active Turnos shifts after the page's tag filter. */
   shifts: Shift[]
+  /** A shift tag filter is active. */
+  filtered: boolean
   shiftById: Map<string, Shift>
   issues: CellIssue[] | undefined
   active: boolean
@@ -34,6 +39,8 @@ export const ScheduleCell = memo(function ScheduleCell(props: ScheduleCellProps)
   const { value, shiftById, readOnly } = props
   const shift = value?.shift_id ? shiftById.get(value.shift_id) : undefined
   const dayOff = !!value?.day_off
+  const options = pickerOptions(props.shifts, shift)
+  const menuButton = useRef<HTMLButtonElement>(null)
   const issueText = props.issues?.map((i) => t(`schedules.issues.${i}`)).join(' · ')
   const summary = dayOff ? t('schedules.dayOff') : shift ? `${shift.name}, ${shiftLabel(shift)}` : t('schedules.unassigned')
 
@@ -69,7 +76,7 @@ export const ScheduleCell = memo(function ScheduleCell(props: ScheduleCellProps)
         } ${shift ? 'text-ink' : 'text-ink/60'}`}
       >
         <option value="">{t('schedules.shift')}</option>
-        {props.shifts.map((s) => (
+        {options.map((s) => (
           <option key={s.id} value={s.id}>
             {s.name}
             {s.is_approved ? '' : ` (${t('schedules.unapprovedShift')})`}
@@ -122,43 +129,38 @@ export const ScheduleCell = memo(function ScheduleCell(props: ScheduleCellProps)
             <ClipboardPaste aria-hidden className="size-3.5" />
           </button>
           <Popover
-            label={t('schedules.moreActions')}
+            label={t('schedules.picker.title')}
             trigger={({ id, open, toggle }) => (
               <button
+                ref={menuButton}
                 type="button"
                 className={iconBtn}
                 onClick={toggle}
+                aria-haspopup="menu"
                 aria-expanded={open}
                 aria-controls={id}
                 disabled={readOnly}
-                aria-label={`${t('schedules.moreActions')} · ${props.dayLabel}`}
+                aria-label={`${t('schedules.picker.open')} · ${props.dayLabel}`}
+                title={t('schedules.picker.open')}
               >
                 <ChevronDown aria-hidden className="size-3.5" />
               </button>
             )}
           >
             {(close) => (
-              <ul className="-m-1 flex flex-col text-sm">
-                {[
-                  { label: t('schedules.pasteRow'), run: props.onPasteRow, disabled: !props.canPaste },
-                  { label: t('schedules.pasteColumn'), run: props.onPasteColumn, disabled: !props.canPaste },
-                  { label: t('schedules.clearCell'), run: () => props.onChange(null), disabled: !value },
-                ].map((item) => (
-                  <li key={item.label}>
-                    <button
-                      type="button"
-                      disabled={item.disabled}
-                      onClick={() => {
-                        item.run()
-                        close()
-                      }}
-                      className="w-full rounded-lg px-2.5 py-2 text-left hover:bg-black/5 disabled:pointer-events-none disabled:text-ink/35"
-                    >
-                      {item.label}
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <ShiftMenu
+                shifts={options}
+                value={value}
+                filtered={props.filtered}
+                canPaste={props.canPaste}
+                onPick={props.onChange}
+                onPasteRow={props.onPasteRow}
+                onPasteColumn={props.onPasteColumn}
+                close={() => {
+                  close()
+                  menuButton.current?.focus()
+                }}
+              />
             )}
           </Popover>
         </div>
